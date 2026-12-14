@@ -58,6 +58,10 @@ def init(data_dir: Path) -> None:
     _conn.executescript(SCHEMA)
     from .campaigns import SCHEMA as CAMPAIGNS
     _conn.executescript(CAMPAIGNS)
+    _conn.executescript("""CREATE TABLE IF NOT EXISTS viral (
+      video_id TEXT, profile TEXT, url TEXT, title TEXT, channel TEXT, views INTEGER DEFAULT 0,
+      duration REAL DEFAULT 0, uploaded REAL DEFAULT 0, per_day REAL DEFAULT 0, tags TEXT DEFAULT '',
+      found_at REAL, PRIMARY KEY (video_id, profile))""")
     have = {r[1] for r in _conn.execute("PRAGMA table_info(clips)")}
     for col, typ in (("src_path", "TEXT DEFAULT ''"), ("src_offset", "REAL DEFAULT 0"),
                      ("posted", "TEXT DEFAULT ''"), ("title", "TEXT DEFAULT ''")):

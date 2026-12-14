@@ -92,11 +92,15 @@ bahasa (Indonesia/Inggris), durasi klip, platform, dan catatan aturan. Klik **Bi
 mengikuti durasi dan bahasa, lalu di **Siap Posting** hashtag wajib sudah terpasang dan aturan campaign tampil di samping klip.
 Autopilot ikut memantau channel kreator campaign. Video dari kreator tanpa campaign atau izin diberi peringatan karena rawan Content ID.
 
+## Riset Viral
+Menu **Riset Viral**: isi kata kunci (mis. "Windah GTA 6" atau nama kreator campaign), klik **Riset sekarang**. Klipin mencari Shorts bulan ini yang paling cepat naik views-nya dan mempelajari panjang video, gaya hook/judul, dan hashtag. Gaya itu disimpan per campaign (atau umum) dan otomatis dipakai: panjang klip, contoh hook untuk AI lokal, dan hashtag tambahan. Jalan di komputer sendiri, gratis.
+
 ## Roadmap
 - [x] Fase 1: link → klip 9:16 bersubtitle + dashboard review
 - [x] Autopilot: cari video baru dari kata pencarian / channel, ranking views per jam, klip otomatis (ON/OFF, batas per hari, daftar kreator yang diizinkan)
 - [x] Siap Posting: judul, caption, hashtag untuk YouTube Shorts, TikTok, IG Reels + tanda sudah diposting
 - [ ] Upload otomatis (perlu audit API platform, atau layanan perantara)
 - [x] LLM lokal (Ollama) untuk menilai momen dan menulis judul
+- [x] Riset Viral: pelajari gaya Shorts yang sedang naik per niche/campaign
 - [x] Mode Campaign: aturan per campaign, batas menit VOD, hashtag wajib, hook bahasa Inggris
 - [ ] Fase 4: TikTok / Instagram, multi akun, statistik views & estimasi penghasilan

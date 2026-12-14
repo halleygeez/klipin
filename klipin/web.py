@@ -9,7 +9,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import autopilot, campaigns, db, hooks, posting, proc, updater
+from . import autopilot, campaigns, db, hooks, posting, proc, research, updater
 from .config import load
 from .pipeline import Worker
 from .transcribe import has_cuda
@@ -293,6 +293,43 @@ def campaign_run(request: Request, cid: int, clips: int = Form(3), source: str =
     return RedirectResponse(f"/job/{last}" if len(srcs) == 1 else "/", status_code=303)
 
 
+# ---------- Riset Viral ----------
+
+def _default_query(camp: dict | None) -> str:
+    if not camp:
+        return "GTA 6 funny moments"
+    chans = campaigns.lines(camp["channels"])
+    base = chans[0].lstrip("@") if chans else camp["name"].split("(")[0].strip()
+    return base
+
+
+@app.get("/riset")
+def riset_page(request: Request, camp: int = 0):
+    c = campaigns.get(camp) if camp else None
+    key = research.key_for(camp or None)
+    prof = db.get_setting("style:" + key)
+    rows = db.q("SELECT * FROM viral WHERE profile=? ORDER BY per_day DESC LIMIT 30", (key,))
+    st = research.status()
+    return templates.TemplateResponse(request, "riset.html", {
+        "camps": campaigns.all(active_only=True), "camp": c, "cid": camp, "prof": prof, "rows": rows,
+        "st": st, "refresh": st.get("running"), "query": (prof or {}).get("query") or _default_query(c),
+        "now": __import__("time").time()})
+
+
+@app.post("/riset")
+def riset_run(query: str = Form(...), campaign_id: int = Form(0)):
+    threading.Thread(target=research.run, args=(query.strip(), campaign_id or None, load()), daemon=True).start()
+    return RedirectResponse(f"/riset?camp={campaign_id}", status_code=303)
+
+
+@app.post("/riset/clear")
+def riset_clear(campaign_id: int = Form(0)):
+    key = research.key_for(campaign_id or None)
+    db.ex("DELETE FROM settings WHERE key=?", ("style:" + key,))
+    db.ex("DELETE FROM viral WHERE profile=?", (key,))
+    return RedirectResponse(f"/riset?camp={campaign_id}", status_code=303)
+
+
 # ---------- Siap Posting ----------
 
 @app.get("/posting")
@@ -311,7 +348,8 @@ def posting_page(request: Request, show: str = "todo"):
         if show == "todo" and done >= set(plats):
             continue
         job = {"title": r["job_title"], "uploader": r["uploader"], "source": r["source"]}
-        items.append({"c": r, "done": done, "t": posting.texts(r, job, camp), "camp": camp, "plats": plats})
+        style = research.get_profile(cid or None)
+        items.append({"c": r, "done": done, "t": posting.texts(r, job, camp, style), "camp": camp, "plats": plats})
     return templates.TemplateResponse(request, "posting.html", {
         "items": items, "platforms": posting.PLATFORMS, "pages": posting.UPLOAD_PAGES, "show": show})
 

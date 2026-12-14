@@ -17,12 +17,13 @@ def _tag(s: str) -> str:
     return "#" + re.sub(r"[^0-9a-zA-Z]", "", s).lower()
 
 
-def hashtags(job: dict, platform: str, camp: dict | None = None) -> list[str]:
+def hashtags(job: dict, platform: str, camp: dict | None = None, style: dict | None = None) -> list[str]:
     text = f"{job.get('title', '')} {job.get('source', '')}".lower()
     required = hashtag_list(camp) if camp else []
     tags = list(required)
     if job.get("uploader"):
         tags.append(_tag(job["uploader"]))
+    tags += (style or {}).get("hashtags", [])[:3]  # what viral Shorts in this niche use
     if "gta" in text:
         tags += ["#gta6", "#gtavi", "#gta"]
     if "podcast" in text:
@@ -47,7 +48,7 @@ def make_title(clip: dict, job: dict) -> str:
     return base[:90]
 
 
-def texts(clip: dict, job: dict, camp: dict | None = None) -> dict:
+def texts(clip: dict, job: dict, camp: dict | None = None, style: dict | None = None) -> dict:
     title = make_title(clip, job)
     en = bool(camp and camp.get("language") == "en")
     if en and title.endswith(f"- Momen {job.get('uploader', '')}"):
@@ -57,7 +58,7 @@ def texts(clip: dict, job: dict, camp: dict | None = None) -> dict:
     required = hashtag_list(camp) if camp else []
     out = {}
     for p in PLATFORMS:
-        tag_list = hashtags(job, p, camp)
+        tag_list = hashtags(job, p, camp, style)
         tags = " ".join(tag_list)
         if p == "yt":
             if required:  # required campaign hashtags must stay visible, so they go into the title

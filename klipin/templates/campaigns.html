@@ -26,6 +26,7 @@
     </div>
     <div class="row">
       {% if c.url %}<a href="{{ c.url }}" target="_blank"><button class="ghost" type="button">Buka halaman campaign</button></a>{% endif %}
+      <a href="/riset?camp={{ c.id }}"><button class="ghost" type="button">Riset gaya viral</button></a>
       <a href="/campaign/{{ c.id }}"><button class="ghost" type="button">Ubah</button></a>
     </div>
   </div>

@@ -125,13 +125,27 @@ Tasks:
 Answer ONLY JSON: {{"score": 7, "hook": "...", "title": "..."}}"""
 
 
-def ai_judge(cfg: dict, model: str, creator: str, title: str, transcript: str, lang: str = "id") -> dict | None:
+def _with_examples(prompt: str, examples: list[str] | None, lang: str) -> str:
+    """Add hooks of Shorts that are going viral right now in this niche (from Riset Viral)."""
+    if not examples:
+        return prompt
+    head = ("Hooks/titles of Shorts going viral right now in this niche (copy their STYLE, not their words):"
+            if lang == "en" else
+            "Hook/judul Shorts yang sedang viral di niche ini (tiru GAYA-nya, jangan kata-katanya):")
+    ex = "\n".join(f"- {e}" for e in examples[:8])
+    marker = "Answer ONLY JSON" if lang == "en" else "Jawab HANYA JSON"
+    return prompt.replace(marker, f"{head}\n{ex}\n\n{marker}")
+
+
+def ai_judge(cfg: dict, model: str, creator: str, title: str, transcript: str, lang: str = "id",
+             examples: list[str] | None = None) -> dict | None:
     if not transcript.strip():
         return None
     try:
         res = _post("/api/generate", {
             "model": model, "stream": False, "format": "json",
-            "prompt": (PROMPT_EN if lang == "en" else PROMPT).format(creator=creator or "-", title=title or "-", transcript=transcript[:2500]),
+            "prompt": _with_examples((PROMPT_EN if lang == "en" else PROMPT).format(
+                creator=creator or "-", title=title or "-", transcript=transcript[:2500]), examples, lang),
             "options": {"temperature": 0.6, "num_predict": 120},
         }, timeout=180)
         data = json.loads(res.get("response", "{}"))

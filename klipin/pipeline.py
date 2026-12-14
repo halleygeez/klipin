@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import campaigns, db, highlights, hooks, proc, render, source, transcribe
+from . import campaigns, db, research, highlights, hooks, proc, render, source, transcribe
 from .captions import build_ass
 from .config import load, match_campaign
 
@@ -25,6 +25,8 @@ def _apply_options(cfg: dict, job: dict) -> dict:
     camp = campaigns.get(int(job.get("campaign_id") or 0)) if job.get("campaign_id") else None
     if camp:
         campaigns.apply_to_cfg(cfg, camp)
+    # length that works for viral Shorts in this niche (from the "Riset Viral" page)
+    research.apply_to_cfg(cfg, research.get_profile(camp["id"] if camp else None))
     if opts.get("clips"):
         cfg["general"]["clips_per_video"] = int(opts["clips"])
     if opts.get("layout"):
@@ -85,7 +87,8 @@ def _judge(cfg: dict, chosen: list[dict], meta: dict, n: int, stage) -> list[dic
         c["final"] = c["score"] / top * 10
         if model:
             stage(f"AI lokal menilai momen {i}/{len(chosen)}")
-            r = hooks.ai_judge(cfg, model, meta["uploader"], meta["title"], c["transcript"], lang)
+            r = hooks.ai_judge(cfg, model, meta["uploader"], meta["title"], c["transcript"], lang,
+                              (cfg.get("style") or {}).get("hook_examples"))
             if r:
                 c["final"] = 0.4 * c["final"] + 0.6 * r["score"] * 1.0
                 c["hook"] = r["hook"] or c["hook"]

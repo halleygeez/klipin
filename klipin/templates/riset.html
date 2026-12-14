@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h2 style="margin-top:0">Riset gaya Shorts viral</h2>
+  <p class="muted">Klipin mencari Shorts bulan ini yang paling cepat naik views-nya untuk kata kunci kamu, lalu mempelajari
+  polanya: panjang video, gaya hook/judul, dan hashtag. Hasilnya otomatis dipakai saat bikin klip
+  {% if camp %}untuk campaign <b>{{ camp.name }}</b>{% else %}(gaya umum, untuk semua klip tanpa gaya campaign sendiri){% endif %}.</p>
+  <form method="get" action="/riset" class="row" style="margin-bottom:10px">
+    <label class="muted">Untuk</label>
+    <select name="camp" onchange="this.form.submit()">
+      <option value="0" {{ "selected" if not cid }}>Semua klip (gaya umum)</option>
+      {% for c in camps %}<option value="{{ c.id }}" {{ "selected" if c.id == cid }}>Campaign: {{ c.name }}</option>{% endfor %}
+    </select>
+  </form>
+  <form method="post" action="/riset" class="row">
+    <input type="hidden" name="campaign_id" value="{{ cid }}">
+    <input name="query" value="{{ query }}" required style="flex:1;min-width:280px" placeholder="mis. Windah GTA 6, Jynxzi, podcast lucu">
+    <button {{ "disabled" if st.running }}>{{ "Sedang riset..." if st.running else "Riset sekarang" }}</button>
+  </form>
+  {% if st.msg %}<p class="{{ 'err' if st.msg.startswith('Error') else 'muted' }}" style="margin-bottom:0">{{ st.msg }}</p>{% endif %}
+</div>
+
+{% if prof %}
+<div class="card">
+  <h3 style="margin-top:0">Gaya yang dipakai sekarang <span class="muted" style="font-weight:400">· dari "{{ prof.query }}", {{ prof.n }} Shorts</span></h3>
+  {% if prof.summary %}<p><b>Rumus hook (AI lokal):</b> {{ prof.summary }}</p>{% endif %}
+  <ul>
+    <li>Panjang video yang menang: sekitar <b>{{ prof.median_seconds|int }} detik</b> (umumnya {{ prof.p25_seconds|int }}-{{ prof.p75_seconds|int }} detik). Klip kamu ikut panjang ini, tetap dalam batas aturan campaign.</li>
+    <li>Judul/hook: rata-rata <b>{{ prof.title_words|int }} kata</b>, {{ "kebanyakan HURUF BESAR" if prof.caps_ratio > 0.5 else "kebanyakan huruf biasa" }}{% if prof.numbers_ratio > 0.3 %}, sering pakai angka (mis. "TOP 5"){% endif %}.</li>
+    {% if prof.common_words %}<li>Kata yang sering muncul: {{ prof.common_words|join(", ") }}</li>{% endif %}
+    {% if prof.hashtags %}<li>Hashtag yang dipakai pemenang (ikut ditambahkan ke caption): {{ prof.hashtags|join(" ") }}</li>{% endif %}
+  </ul>
+  <p class="muted">Contoh hook yang ditiru gayanya oleh AI lokal:</p>
+  <ul>{% for h in prof.hook_examples %}<li>{{ h }}</li>{% endfor %}</ul>
+  <form method="post" action="/riset/clear" onsubmit="return confirm('Hapus gaya ini?')"><input type="hidden" name="campaign_id" value="{{ cid }}"><button class="ghost">Hapus gaya ini</button></form>
+</div>
+{% endif %}
+
+{% if rows %}
+<div class="card">
+  <h3 style="margin-top:0">Shorts yang dianalisis (paling cepat naik di atas)</h3>
+  <table>
+    <tr><th></th><th>Judul</th><th>Views</th><th>Views/hari</th><th>Durasi</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td style="width:70px"><a href="{{ r.url }}" target="_blank"><img src="https://i.ytimg.com/vi/{{ r.video_id }}/default.jpg" style="width:64px;border-radius:6px"></a></td>
+      <td><a href="{{ r.url }}" target="_blank">{{ r.title }}</a><br><span class="muted">{{ r.channel }}</span></td>
+      <td>{{ "{:,}".format(r.views) }}</td><td>{{ "{:,}".format(r.per_day|int) }}</td><td>{{ r.duration|int }}d</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+{% endblock %}
