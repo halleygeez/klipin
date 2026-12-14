@@ -1,13 +1,15 @@
 {% extends "base.html" %}
+{% set refresh = searching %}
 {% block body %}
 <form method="post" action="/autopilot">
 <div class="card {{ '' if s.enabled else 'warn' }}">
   <div class="row" style="justify-content:space-between">
     <h2 style="margin:0">Autopilot {{ "NYALA" if s.enabled else "MATI" }}</h2>
-    <label class="row" style="font-size:18px"><input type="checkbox" name="enabled" value="1" {{ "checked" if s.enabled }} style="width:22px;height:22px"> Nyalakan</label>
+    <label class="row" style="font-size:18px"><input type="checkbox" name="enabled" value="1" {{ "checked" if s.enabled }} style="width:22px;height:22px" onchange="this.form.submit()"> Nyalakan</label>
   </div>
   <p class="muted">Kalau nyala, tiap {{ s.interval_hours }} jam Klipin mencari video baru dari daftar di bawah, memilih yang views-nya paling cepat naik,
   lalu membuat klipnya sendiri. Klipin harus tetap terbuka (jendela Terminal boleh di-minimize).</p>
+  {% if searching %}<p><span class="pill running">Sedang mencari video...</span> <span class="muted">halaman ini update sendiri</span></p>{% endif %}
   <p class="muted">Terakhir jalan: {% if s.last_run %}{{ ((now - s.last_run) / 60)|int }} menit lalu · {{ s.last_result }}{% else %}belum pernah{% endif %}</p>
 </div>
 

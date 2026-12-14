@@ -182,7 +182,9 @@ def _lines(text: str) -> list[str]:
 def autopilot_page(request: Request):
     s = autopilot.settings()
     found = db.q("SELECT * FROM found ORDER BY found_at DESC, score DESC LIMIT 60")
-    return templates.TemplateResponse(request, "autopilot.html", {"s": s, "found": found, "now": __import__("time").time()})
+    searching = autopilot._lock.locked() or (s["enabled"] and not s["last_run"])
+    return templates.TemplateResponse(request, "autopilot.html", {
+        "s": s, "found": found, "now": __import__("time").time(), "searching": searching})
 
 
 @app.post("/autopilot")
