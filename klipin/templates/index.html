@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% set refresh = running %}
+{% block body %}
+<div class="card">
+  <h2 style="margin-top:0">Bikin klip baru</h2>
+  <form method="post" action="/jobs" class="row">
+    <input name="source" required placeholder="Link YouTube / Twitch VOD / X, atau path file lokal (C:\video\vod.mp4)" style="flex:1; min-width:320px">
+    <label class="muted">Jumlah klip <input name="clips" type="number" min="1" max="20" value="{{ cfg.general.clips_per_video }}" style="width:70px"></label>
+    <select name="layout">
+      <option value="blur">Gameplay + background blur</option>
+      <option value="crop">Crop tengah (podcast / 1 orang)</option>
+      <option value="split">Facecam atas + gameplay bawah</option>
+    </select>
+    <button>Proses</button>
+  </form>
+  <p class="muted" style="margin-bottom:0">
+    Whisper jalan di: <b>{{ "GPU NVIDIA" if cuda else "CPU (lebih lambat, model kecil)" }}</b>.
+    Campaign terdaftar: {{ cfg.campaigns|length }} (atur di <code>config.toml</code>).
+  </p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Riwayat</h2>
+  {% if not jobs %}<p class="muted">Belum ada. Tempel link di atas untuk mulai.</p>{% else %}
+  <table>
+    <tr><th>#</th><th>Video</th><th>Campaign</th><th>Status</th><th>Klip</th></tr>
+    {% for j in jobs %}
+    <tr>
+      <td><a href="/job/{{ j.id }}">{{ j.id }}</a></td>
+      <td><a href="/job/{{ j.id }}">{{ j.title or j.source }}</a><br><span class="muted">{{ j.uploader }}</span></td>
+      <td>{% if j.campaign %}{{ j.campaign }}{% elif j.uploader %}<span class="muted">tidak terdaftar</span>{% endif %}</td>
+      <td><span class="pill {{ j.status }}">{{ j.status }}</span> <span class="muted">{{ j.stage }}</span></td>
+      <td>{{ j.n_clips }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

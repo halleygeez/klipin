@@ -1,0 +1,57 @@
+# Salin file ini jadi config.toml lalu ubah sesuai kebutuhan.
+# Semua yang tidak ditulis di sini memakai nilai default (lihat klipin/config.py).
+
+[general]
+clips_per_video = 6
+max_download_height = 1080
+
+[clip]
+min_seconds = 20
+max_seconds = 59        # di bawah 60 detik supaya masuk YouTube Shorts
+target_seconds = 40
+lead_in_seconds = 18    # berapa detik konteks sebelum momen puncak
+
+[transcribe]
+model = "auto"          # auto = large-v3 kalau ada GPU NVIDIA, small kalau CPU. Bisa: tiny, base, small, medium, large-v3
+language = ""           # "" = deteksi otomatis, atau "id" / "en"
+full_transcribe_max_minutes = 25   # video lebih panjang dari ini: hanya bagian kandidat yang ditranskrip
+
+[highlight]
+weight_heatmap = 3.0    # grafik "Most replayed" YouTube
+weight_loudness = 1.5   # teriakan / ketawa / ledakan
+weight_keywords = 1.0
+weight_speech = 0.5
+# keywords = ["anjir", "gila", "no way", ...]   # isi sendiri kalau mau ganti daftar default
+
+[render]
+layout = "blur"         # blur | crop | split
+fg_zoom = 1.25
+crop_x = 0.5
+facecam = [0.0, 0.0, 0.3, 0.3]   # posisi facecam di video asli: x, y, lebar, tinggi (pecahan 0-1)
+encoder = "libx264"     # ganti "h264_nvenc" kalau punya GPU NVIDIA (jauh lebih cepat)
+crf = 20
+fps = 30
+loudnorm = true
+
+[captions]
+font = "Arial Black"    # font harus terinstall di PC. Contoh lain: "Montserrat ExtraBold", "Impact"
+size = 86
+uppercase = true
+words_per_line = 3
+color = "#FFFFFF"
+highlight_color = "#FFE600"
+outline = 7
+margin_bottom = 560
+hook_font_size = 62
+hook_seconds = 0        # 0 = hook tampil sepanjang klip
+
+# Daftar kreator yang punya campaign clipping / sudah memberi izin.
+# Video dari channel di luar daftar ini tetap diproses, tapi diberi peringatan.
+# Isi channels dengan nama channel atau handle seperti yang muncul di YouTube.
+
+[[campaigns]]
+name = "Contoh: ArthurTV GTA 6 (Content Rewards)"
+channels = ["ArthurTV"]
+min_seconds = 15
+max_seconds = 59
+notes = "Cek aturan campaign di halaman campaign-nya: tag wajib, larangan musik, dll."

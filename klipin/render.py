@@ -1,0 +1,62 @@
+"""Cut a clip, convert it to 9:16 (1080x1920) and burn in subtitles with ffmpeg."""
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+
+def _video_filter(cfg: dict) -> str:
+    r = cfg["render"]
+    layout = r["layout"]
+    if layout == "crop":
+        x = float(r["crop_x"])
+        return (f"[0:v]scale=-2:1920,crop=1080:1920:(iw-1080)*{x}:0,setsar=1[base]")
+    if layout == "split":
+        fx, fy, fw, fh = r["facecam"]
+        return (
+            "[0:v]split=2[a][b];"
+            f"[a]crop=iw*{fw}:ih*{fh}:iw*{fx}:ih*{fy},scale=1080:640:force_original_aspect_ratio=increase,"
+            "crop=1080:640[cam];"
+            "[b]scale=-2:1280,crop=1080:1280[game];"
+            "[cam][game]vstack,setsar=1[base]"
+        )
+    # default: blurred background + zoomed gameplay in the middle
+    z = float(r["fg_zoom"])
+    fg_w = int(round(1080 * z / 2) * 2)
+    return (
+        "[0:v]split=2[a][b];"
+        "[a]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,boxblur=10:2,"
+        "scale=1080:1920,eq=brightness=-0.08[bg];"
+        f"[b]scale={fg_w}:-2,crop=min(iw\\,1080):ih[fg];"
+        "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[base]"
+    )
+
+
+def render_clip(src: Path, start: float, end: float, ass_file: Path, out: Path, cfg: dict) -> Path:
+    r = cfg["render"]
+    vf = _video_filter(cfg) + f";[base]fps={r['fps']},ass={ass_file.name}[v]"
+    enc = r["encoder"]
+    vcodec = ["-c:v", enc]
+    if enc == "libx264":
+        vcodec += ["-preset", "veryfast", "-crf", str(r["crf"])]
+    elif "nvenc" in enc:
+        vcodec += ["-preset", "p5", "-cq", str(r["crf"])]
+    af = ["-af", "loudnorm=I=-14:TP=-1.5:LRA=11"] if r["loudnorm"] else []
+    cmd = [
+        "ffmpeg", "-y", "-v", "error",
+        "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(src.resolve()),
+        "-filter_complex", vf, "-map", "[v]", "-map", "0:a?",
+        *vcodec, "-pix_fmt", "yuv420p", *af, "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+        "-movflags", "+faststart", out.name,
+    ]
+    # run inside the clip folder so the .ass path needs no escaping (Windows-safe)
+    subprocess.run(cmd, cwd=out.parent, check=True)
+    return out
+
+
+def thumbnail(video: Path, at: float = 1.0) -> Path:
+    jpg = video.with_suffix(".jpg")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at}", "-i", video.name,
+                    "-frames:v", "1", "-q:v", "4", "-vf", "scale=360:-2", jpg.name],
+                   cwd=video.parent, check=True)
+    return jpg

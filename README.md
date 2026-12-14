@@ -1,0 +1,80 @@
+# Klipin
+
+Tool clipping lokal: tempel link video (YouTube, Twitch VOD, X) atau file, lalu Klipin otomatis:
+
+1. download video (`yt-dlp`)
+2. analisis audio + grafik **"Most replayed"** YouTube untuk cari momen paling seru
+3. transkrip lokal pakai **Whisper** (`faster-whisper`, Indonesia/Inggris, timestamp per kata)
+4. potong 20–59 detik, ubah ke **9:16 (1080x1920)**
+5. subtitle gaya klipper (huruf besar, kata yang diucapkan disorot kuning, efek pop) + teks hook di atas
+6. tampilkan di dashboard: preview, edit hook / waktu mulai-selesai, render ulang, Approve / Buang, Download
+
+Semua jalan di PC sendiri. Tidak pakai Claude, tidak ada biaya API.
+
+## Instalasi
+
+Butuh: **Python 3.11+**, **ffmpeg**, dan **Deno** (dipakai yt-dlp untuk YouTube).
+
+**Windows** (PowerShell):
+```powershell
+winget install Python.Python.3.12 Gyan.FFmpeg DenoLand.Deno Git.Git
+git clone https://github.com/<akun-kamu>/klipin.git
+cd klipin
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy config.example.toml config.toml
+```
+
+**macOS**: `brew install python ffmpeg deno`, lalu langkah yang sama (`source .venv/bin/activate`, `cp config.example.toml config.toml`).
+
+**Linux**: `sudo apt install python3-venv ffmpeg` + Deno dari deno.com, lalu sama.
+
+### GPU NVIDIA (opsional tapi sangat disarankan)
+Dengan GPU, Whisper `large-v3` jauh lebih akurat dan cepat. faster-whisper butuh CUDA 12 + cuDNN 9:
+```bash
+pip install nvidia-cublas-cu12 nvidia-cudnn-cu12
+```
+Kalau muncul error CUDA/cuDNN, set `model = "small"` di `config.toml` dulu supaya tetap jalan di CPU.
+Untuk render lebih cepat di GPU, set `encoder = "h264_nvenc"`.
+
+Saat pertama jalan, model Whisper otomatis didownload (small ±500 MB, large-v3 ±3 GB).
+
+## Cara pakai
+
+```bash
+python -m klipin web
+```
+Atau klik dua kali `start.bat` (Windows) / jalankan `./start.sh`. Buka http://127.0.0.1:8000, tempel link, pilih layout, klik **Proses**.
+
+Atau tanpa dashboard:
+```bash
+python -m klipin run "https://www.youtube.com/watch?v=..." --clips 6 --layout blur
+```
+
+Hasil ada di `data/jobs/<nomor>/clips/`.
+
+### Layout
+| Layout | Cocok untuk |
+|---|---|
+| `blur` | gameplay (GTA, Valorant): video di tengah, background blur |
+| `crop` | podcast / 1 orang bicara: crop tengah penuh |
+| `split` | streamer dengan facecam: facecam di atas, gameplay di bawah. Atur posisi facecam di `config.toml` → `facecam` |
+
+## Cara Klipin memilih momen
+Setiap detik video diberi skor dari:
+- **Most replayed** (YouTube heatmap): bagian yang paling sering diputar ulang penonton. Sinyal paling kuat.
+- **Lonjakan volume**: teriakan, ketawa, ledakan.
+- **Kata reaksi** di transkrip: "anjir", "gila", "no way", dll. (bisa diubah di `config.toml`).
+- **Kecepatan bicara**.
+
+Video panjang (stream 3 jam) tidak ditranskrip semua: Klipin cari kandidat dulu dari audio + heatmap, lalu hanya bagian itu yang ditranskrip. Jauh lebih cepat di CPU.
+
+## Campaign dan hak cipta
+Isi `[[campaigns]]` di `config.toml` dengan kreator yang punya campaign clipping (Content Rewards, Clipster, dll.) atau yang sudah memberi izin. Video dari channel lain tetap diproses tapi diberi peringatan, karena upload ulang tanpa izin rawan Content ID, klaim, dan tidak bisa dimonetisasi (kebijakan *reused content* YouTube). Batas durasi per campaign (`min_seconds`, `max_seconds`) otomatis dipakai.
+
+## Roadmap
+- [x] Fase 1: link → klip 9:16 bersubtitle + dashboard review
+- [ ] Fase 2: upload otomatis ke YouTube (YouTube Data API) + jadwal
+- [ ] Fase 3: riset otomatis (pantau channel campaign, ranking video yang sedang naik) + LLM lokal (Ollama) untuk menilai momen dan menulis judul
+- [ ] Fase 4: TikTok / Instagram, multi akun, statistik views & estimasi penghasilan
