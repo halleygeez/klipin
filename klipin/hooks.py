@@ -34,8 +34,26 @@ def short_creator(uploader: str) -> str:
     return words[0].upper() if words else ""
 
 
-def template_hook(transcript: str, uploader: str) -> str:
+ACTIONS_EN = {
+    "crash": "CRASHED", "jumpscare": "GOT JUMPSCARED", "scared": "GOT JUMPSCARED", "police": "VS THE COPS",
+    "cops": "VS THE COPS", "died": "DIED INSTANTLY", "dead": "DIED INSTANTLY", "killed": "GOT DESTROYED",
+    "won": "ACTUALLY WON", "victory": "ACTUALLY WON", "win": "ACTUALLY WON", "lost": "LOST IT",
+    "rage": "RAGED", "mad": "RAGED", "explode": "BLEW UP", "fell": "FELL OFF",
+}
+
+
+def template_hook(transcript: str, uploader: str, lang: str = "id") -> str:
     t = transcript.lower()
+    if lang == "en":
+        who = short_creator(uploader) or "HE"
+        for k, v in ACTIONS_EN.items():
+            if re.search(r"\b" + re.escape(k), t):
+                return f"{who} {v}"
+        if any(k in t for k in ("haha", "lol", "lmao", "funny")):
+            return f"{who} COULD NOT STOP LAUGHING"
+        if any(re.search(r"\b" + re.escape(k) + r"\b", t) for k in ("what", "no way", "oh my god", "wtf", "holy", "bro")):
+            return f"{who} DID NOT EXPECT THIS"
+        return f"{who} CAN'T BELIEVE THIS"
     who = short_creator(uploader) or "DIA"
     for k, v in ACTIONS.items():
         if re.search(r"\b" + re.escape(k), t):
@@ -90,13 +108,30 @@ Tugas:
 Jawab HANYA JSON: {{"score": 7, "hook": "...", "title": "..."}}"""
 
 
-def ai_judge(cfg: dict, model: str, creator: str, title: str, transcript: str) -> dict | None:
+PROMPT_EN = """You edit viral YouTube Shorts / TikTok clips for an English-speaking audience.
+This is the transcript of one part of a stream/video by "{creator}" (video title: "{title}").
+
+TRANSCRIPT:
+{transcript}
+
+Tasks:
+1. Rate how likely this part is to go viral (1-10). Viral = a clear event (shock, funny, fail,
+   win, rage, absurd moment) with a payoff. Normal chatting / unclear = 1-3.
+2. Write a HOOK: big on-screen text, ALL CAPS, max 6 words, describing the situation like a short
+   headline. Style examples: "HE DID NOT EXPECT THIS", "JYNXZI MEETS POST MALONE", "OLD BUT GOLD".
+   Do not just quote the transcript.
+3. Write a TITLE for upload: max 70 characters, catchy, mention the creator.
+
+Answer ONLY JSON: {{"score": 7, "hook": "...", "title": "..."}}"""
+
+
+def ai_judge(cfg: dict, model: str, creator: str, title: str, transcript: str, lang: str = "id") -> dict | None:
     if not transcript.strip():
         return None
     try:
         res = _post("/api/generate", {
             "model": model, "stream": False, "format": "json",
-            "prompt": PROMPT.format(creator=creator or "-", title=title or "-", transcript=transcript[:2500]),
+            "prompt": (PROMPT_EN if lang == "en" else PROMPT).format(creator=creator or "-", title=title or "-", transcript=transcript[:2500]),
             "options": {"temperature": 0.6, "num_predict": 120},
         }, timeout=180)
         data = json.loads(res.get("response", "{}"))

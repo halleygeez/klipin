@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import db
+from . import campaigns, db
 
 DEFAULTS = {
     "enabled": False,
@@ -97,7 +97,13 @@ def run_once(log=print) -> str:
         return "Batas video per hari sudah tercapai."
     now = time.time()
     candidates, errors, listed = [], [], 0
-    for entry in s["watch"]:
+    # channels listed in active campaigns are always watched too
+    watch = list(s["watch"])
+    for c in campaigns.all(active_only=True):
+        for ch in campaigns.lines(c["channels"]):
+            if ch not in watch:
+                watch.append(ch)
+    for entry in watch:
         if not entry.strip():
             continue
         try:
@@ -155,8 +161,9 @@ def run_once(log=print) -> str:
             reason = f"views masih sedikit ({views:,})"
         elif dur and (dur < s["min_minutes"] * 60 or dur > s["max_hours"] * 3600):
             reason = "durasi tidak cocok"
-        elif s["only_allowed"] and not (allowed_name(uploader, ch_url, s) or match_campaign(cfg, uploader, ch_url)):
-            reason = "kreator tidak ada di daftar izin"
+        elif s["only_allowed"] and not (allowed_name(uploader, ch_url, s) or match_campaign(cfg, uploader, ch_url)
+                                        or campaigns.match(uploader, ch_url, row["url"])):
+            reason = "bukan kreator campaign / daftar izin"
         row["status"], row["reason"] = ("skipped", reason) if reason else ("candidate", "")
         keys = ", ".join(row)
         db.ex(f"INSERT OR REPLACE INTO found ({keys}) VALUES ({', '.join('?' for _ in row)})", tuple(row.values()))
@@ -167,7 +174,13 @@ def run_once(log=print) -> str:
     queued = 0
     for r in picked:
         if queued < budget:
-            job_id = db.add_job(r["url"], {"clips": s["clips_per_video"], "layout": s["layout"], "auto": True})
+            camp = campaigns.match(r["channel"], r["channel_url"], r["url"])
+            opts = {"clips": s["clips_per_video"], "auto": True}
+            if not (camp and camp["layout"]):
+                opts["layout"] = s["layout"]
+            job_id = db.add_job(r["url"], opts)
+            if camp:
+                db.update_job(job_id, campaign_id=camp["id"], campaign=camp["name"])
             db.ex("UPDATE found SET status='queued', job_id=? WHERE video_id=?", (job_id, r["video_id"]))
             if _on_new_job:
                 _on_new_job(job_id)

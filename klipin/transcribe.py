@@ -73,8 +73,10 @@ def transcribe_ranges(wav_path: Path, ranges: list[tuple[float, float]], cfg: di
         if t0 is None:
             t0 = time.time()
         chunk = audio[int(a * sr): int(b * sr)].astype(np.float32) / 32768.0
-        segs, _info = model.transcribe(chunk, language=lang, word_timestamps=True,
-                                       vad_filter=True, beam_size=5)
+        segs, info = model.transcribe(chunk, language=lang, word_timestamps=True,
+                                      vad_filter=True, beam_size=5)
+        if getattr(info, "language", None):
+            cache.with_name("language.txt").write_text(str(info.language), encoding="utf-8")
         out = []
         for s in segs:
             words = [{"start": round(w.start + a, 2), "end": round(w.end + a, 2), "word": w.word,
@@ -99,6 +101,11 @@ def transcribe_ranges(wav_path: Path, ranges: list[tuple[float, float]], cfg: di
             dedup.append(s)
             last_end = s["end"]
     return dedup
+
+
+def detected_language(cache: Path) -> str:
+    f = cache.with_name("language.txt")
+    return f.read_text(encoding="utf-8").strip() if f.exists() else ""
 
 
 def words_in(segments: list[dict], start: float, end: float) -> list[dict]:

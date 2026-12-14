@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from .campaigns import hashtag_list
+
 PLATFORMS = {"yt": "YouTube Shorts", "tt": "TikTok", "ig": "Instagram Reels"}
 UPLOAD_PAGES = {
     "yt": "https://studio.youtube.com/",
@@ -15,9 +17,10 @@ def _tag(s: str) -> str:
     return "#" + re.sub(r"[^0-9a-zA-Z]", "", s).lower()
 
 
-def hashtags(job: dict, platform: str) -> list[str]:
+def hashtags(job: dict, platform: str, camp: dict | None = None) -> list[str]:
     text = f"{job.get('title', '')} {job.get('source', '')}".lower()
-    tags = []
+    required = hashtag_list(camp) if camp else []
+    tags = list(required)
     if job.get("uploader"):
         tags.append(_tag(job["uploader"]))
     if "gta" in text:
@@ -29,9 +32,9 @@ def hashtags(job: dict, platform: str) -> list[str]:
     tags += {"yt": ["#shorts"], "tt": ["#fyp", "#viral"], "ig": ["#reels", "#viral"]}[platform]
     out = []
     for t in tags:
-        if len(t) > 1 and t not in out:
+        if len(t) > 1 and t.lower() not in [o.lower() for o in out]:
             out.append(t)
-    return out[:6]
+    return out[:max(6, len(required))]  # required campaign hashtags are never cut
 
 
 def make_title(clip: dict, job: dict) -> str:
@@ -44,15 +47,26 @@ def make_title(clip: dict, job: dict) -> str:
     return base[:90]
 
 
-def texts(clip: dict, job: dict) -> dict:
+def texts(clip: dict, job: dict, camp: dict | None = None) -> dict:
     title = make_title(clip, job)
-    credit = f"Sumber: {job['uploader']}" if job.get("uploader") else ""
+    en = bool(camp and camp.get("language") == "en")
+    if en and title.endswith(f"- Momen {job.get('uploader', '')}"):
+        title = title.replace("- Momen", "-")
+    credit = (f"{'Source' if en else 'Sumber'}: {job['uploader']}") if job.get("uploader") else ""
+    extra = (camp or {}).get("caption", "").strip()
+    required = hashtag_list(camp) if camp else []
     out = {}
     for p in PLATFORMS:
-        tags = " ".join(hashtags(job, p))
+        tag_list = hashtags(job, p, camp)
+        tags = " ".join(tag_list)
         if p == "yt":
-            out[p] = {"title": f"{title} {tags}"[:100],
-                      "caption": "\n".join(x for x in (title, credit, job.get("source", ""), tags) if x)}
+            if required:  # required campaign hashtags must stay visible, so they go into the title
+                need = " ".join(required)
+                yt_title = f"{title[:100 - len(need) - 1]} {need}"
+            else:
+                yt_title = f"{title} {tags}"[:100]
+            out[p] = {"title": yt_title,
+                      "caption": "\n".join(x for x in (title, extra, credit, job.get("source", ""), tags) if x)}
         else:
-            out[p] = {"title": "", "caption": "\n\n".join(x for x in (title, credit, tags) if x)}
+            out[p] = {"title": "", "caption": "\n\n".join(x for x in (title, extra, credit, tags) if x)}
     return out

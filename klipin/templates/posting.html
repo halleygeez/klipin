@@ -17,7 +17,15 @@
       {% if c.uploader and not c.campaign %}<br><span class="err">Kreator belum diizinkan, risiko klaim hak cipta.</span>{% endif %}</p>
   </div>
   <div>
-    {% for p, name in platforms.items() %}
+    {% if it.camp %}
+    <div class="card warn" style="margin-bottom:8px;padding:12px">
+      <b>Campaign: {{ it.camp.name }}</b> <span class="muted">({{ it.camp.site }} · {{ it.camp.rate }})</span>
+      {% if it.camp.notes %}<div style="white-space:pre-wrap;margin-top:6px">{{ it.camp.notes }}</div>{% endif %}
+      <p class="muted" style="margin:6px 0 0">Setelah posting, salin link postingannya lalu kirim di halaman campaign.
+        {% if it.camp.url %}<a href="{{ it.camp.url }}" target="_blank">Buka halaman campaign</a>{% endif %}</p>
+    </div>
+    {% endif %}
+    {% for p, name in platforms.items() if p in it.plats %}
     <div style="border-top:1px solid var(--line);padding:10px 0">
       <div class="row" style="justify-content:space-between">
         <b>{{ name }}</b>

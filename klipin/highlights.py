@@ -140,7 +140,7 @@ def _snap_end(segments: list[dict], t: float) -> float:
 
 
 def choose_clips(cfg: dict, score: np.ndarray, segments: list[dict], duration: float,
-                 n: int | None = None) -> list[dict]:
+                 n: int | None = None, bounds=None) -> list[dict]:
     """Clips are built around a peak moment: some build-up before it, and a short
     tail after it so the reaction/payoff is fully shown, then the clip ends."""
     c = cfg["clip"]
@@ -150,13 +150,18 @@ def choose_clips(cfg: dict, score: np.ndarray, segments: list[dict], duration: f
     window = smooth(score, 3)
     peaks = pick_peaks(window, n * 3, min_gap=int(hi))
     clips: list[dict] = []
+    t0, t1 = (float(bounds[0]), min(duration, float(bounds[1]))) if bounds else (0.0, duration)
     for p in peaks:
-        start = _snap_start(segments, max(0.0, p - lead))
-        end = _snap_end(segments, min(duration, p + tail))
+        if not (t0 <= p <= t1):
+            continue
+        start = max(t0, _snap_start(segments, max(0.0, p - lead)))
+        end = min(t1, _snap_end(segments, min(duration, p + tail)))
         if end - start > hi:
-            start = max(0.0, end - hi)
+            start = max(t0, end - hi)
         if end - start < lo:
-            end = min(duration, start + lo)
+            end = min(t1, start + lo)
+        if end - start < lo:
+            start = max(t0, end - lo)
         if end - start < lo:
             continue
         if any(not (end <= x["start"] or start >= x["end"]) for x in clips):

@@ -25,7 +25,8 @@
   <p class="muted">Kreator yang punya campaign clipping atau sudah kasih izin. Video dari kreator lain tetap bisa diproses tapi diberi peringatan,
   karena rawan kena Content ID / klaim hak cipta.</p>
   <textarea name="allowed" rows="4" style="width:100%">{{ s.allowed|join("\n") }}</textarea>
-  <label class="row" style="margin-top:8px"><input type="checkbox" name="only_allowed" value="1" {{ "checked" if s.only_allowed }}> Hanya proses video dari kreator yang diizinkan (paling aman)</label>
+  <label class="row" style="margin-top:8px"><input type="checkbox" name="only_allowed" value="1" {{ "checked" if s.only_allowed }}> Hanya proses video dari kreator campaign / yang diizinkan (paling aman, disarankan)</label>
+  <p class="muted">Channel yang kamu isi di halaman <a href="/campaigns">Campaign</a> otomatis ikut dipantau.</p>
 </div>
 
 <div class="card">

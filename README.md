@@ -85,13 +85,18 @@ Dengan **Ollama** (AI yang jalan di komputer sendiri, gratis, tanpa internet), s
 2. Di Terminal jalankan sekali: `ollama pull qwen2.5:3b` (±2 GB).
 3. Selesai. Dashboard akan menulis "AI lokal: aktif".
 
-## Campaign dan hak cipta
-Isi `[[campaigns]]` di `config.toml` dengan kreator yang punya campaign clipping (Content Rewards, Clipster, dll.) atau yang sudah memberi izin. Video dari channel lain tetap diproses tapi diberi peringatan, karena upload ulang tanpa izin rawan Content ID, klaim, dan tidak bisa dimonetisasi (kebijakan *reused content* YouTube). Batas durasi per campaign (`min_seconds`, `max_seconds`) otomatis dipakai.
+## Campaign (klip yang dibayar)
+Buka menu **Campaign** di dashboard. Tambahkan campaign yang sudah kamu ikuti (Clippo, Content Rewards, Clipster, dll.) dan salin aturannya:
+video sumber (boleh dengan batas menit, mis. `link | 02:42:00-04:50:00`), channel kreator, hashtag wajib, teks wajib di caption,
+bahasa (Indonesia/Inggris), durasi klip, platform, dan catatan aturan. Klik **Bikin klip**: Klipin hanya memotong dari bagian yang diizinkan,
+mengikuti durasi dan bahasa, lalu di **Siap Posting** hashtag wajib sudah terpasang dan aturan campaign tampil di samping klip.
+Autopilot ikut memantau channel kreator campaign. Video dari kreator tanpa campaign atau izin diberi peringatan karena rawan Content ID.
 
 ## Roadmap
 - [x] Fase 1: link → klip 9:16 bersubtitle + dashboard review
 - [x] Autopilot: cari video baru dari kata pencarian / channel, ranking views per jam, klip otomatis (ON/OFF, batas per hari, daftar kreator yang diizinkan)
 - [x] Siap Posting: judul, caption, hashtag untuk YouTube Shorts, TikTok, IG Reels + tanda sudah diposting
 - [ ] Upload otomatis (perlu audit API platform, atau layanan perantara)
-- [ ] LLM lokal (Ollama) untuk menilai momen dan menulis judul
+- [x] LLM lokal (Ollama) untuk menilai momen dan menulis judul
+- [x] Mode Campaign: aturan per campaign, batas menit VOD, hashtag wajib, hook bahasa Inggris
 - [ ] Fase 4: TikTok / Instagram, multi akun, statistik views & estimasi penghasilan

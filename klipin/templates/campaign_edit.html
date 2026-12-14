@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block body %}
+<form method="post" action="/campaign/save" class="card">
+  <input type="hidden" name="cid" value="{{ cid }}">
+  <h2 style="margin-top:0">{{ "Ubah campaign" if cid else "Tambah campaign" }}</h2>
+  <p class="muted">Salin aturan dari halaman campaign. Yang wajib cuma <b>Nama</b>; sisanya isi sebisanya.</p>
+  <style>.f{display:grid;grid-template-columns:200px 1fr;gap:10px 14px;align-items:start}.f input,.f textarea,.f select{width:100%}</style>
+  <div class="f">
+    <label>Nama</label><input name="name" required value="{{ c.name or '' }}" placeholder="mis. Bevan Pramudito">
+    <label>Website</label><input name="site" value="{{ c.site or '' }}" placeholder="Clippo / Content Rewards / Clipster">
+    <label>Link halaman campaign</label><input name="url" value="{{ c.url or '' }}" placeholder="https://...">
+    <label>Bayaran</label><input name="rate" value="{{ c.rate or '' }}" placeholder="Rp3.500 / 1rb views">
+    <label>Posting ke</label>
+    <div class="row">{% set pt = (c.post_to or '').split(',') %}
+      <label><input type="checkbox" name="pt_yt" {{ "checked" if "yt" in pt }}> YouTube Shorts</label>
+      <label><input type="checkbox" name="pt_tt" {{ "checked" if "tt" in pt }}> TikTok</label>
+      <label><input type="checkbox" name="pt_ig" {{ "checked" if "ig" in pt }}> Instagram Reels</label></div>
+    <label>Video sumber<br><span class="muted">satu per baris. Kalau cuma boleh menit tertentu: <code>link | 02:42:00-04:50:00</code></span></label>
+    <textarea name="sources" rows="4">{{ c.sources or '' }}</textarea>
+    <label>Channel kreator<br><span class="muted">satu per baris, mis. <code>@WindahBasudara</code>. Video baru dari sini dicari Autopilot.</span></label>
+    <textarea name="channels" rows="3">{{ c.channels or '' }}</textarea>
+    <label>Hashtag wajib</label><input name="hashtags" value="{{ c.hashtags or '' }}" placeholder="#Jynxzi #PostMalone">
+    <label>Teks wajib di caption</label><textarea name="caption" rows="2" placeholder="mis. tag akun kreator, link, atau #ad">{{ c.caption or '' }}</textarea>
+    <label>Bahasa subtitle & hook</label>
+    <select name="language">
+      <option value="" {{ "selected" if not c.language }}>Otomatis</option>
+      <option value="id" {{ "selected" if c.language == "id" }}>Indonesia</option>
+      <option value="en" {{ "selected" if c.language == "en" }}>Inggris</option>
+    </select>
+    <label>Durasi klip (detik)</label>
+    <div class="row"><input name="min_seconds" type="number" step="1" value="{{ (c.min_seconds or 0)|int }}" style="width:90px"> sampai
+      <input name="max_seconds" type="number" step="1" value="{{ (c.max_seconds or 0)|int }}" style="width:90px"> <span class="muted">(0 = bebas)</span></div>
+    <label>Layout</label>
+    <select name="layout">
+      <option value="" {{ "selected" if not c.layout }}>Default (gameplay + blur)</option>
+      <option value="blur" {{ "selected" if c.layout == "blur" }}>Gameplay + background blur</option>
+      <option value="crop" {{ "selected" if c.layout == "crop" }}>Crop tengah (podcast / 1 orang)</option>
+      <option value="split" {{ "selected" if c.layout == "split" }}>Facecam atas + gameplay bawah</option>
+    </select>
+    <label>Kata kunci momen<br><span class="muted">dipisah koma, momen yang menyebut ini lebih diutamakan</span></label>
+    <input name="keywords" value="{{ c.keywords or '' }}">
+    <label>Catatan aturan</label><textarea name="notes" rows="5">{{ c.notes or '' }}</textarea>
+    <label>Aktif</label><label><input type="checkbox" name="active" {{ "checked" if c.active }}> Campaign masih jalan</label>
+  </div>
+  <p class="row" style="margin-top:16px"><button>Simpan</button> <a href="/campaigns" class="muted">Batal</a></p>
+</form>
+{% if cid %}
+<form method="post" action="/campaign/{{ cid }}/delete" onsubmit="return confirm('Hapus campaign ini? Klip yang sudah dibuat tidak ikut terhapus.')">
+  <button class="ghost">Hapus campaign</button></form>
+{% endif %}
+{% endblock %}

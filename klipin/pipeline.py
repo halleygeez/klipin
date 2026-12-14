@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import db, highlights, hooks, proc, render, source, transcribe
+from . import campaigns, db, highlights, hooks, proc, render, source, transcribe
 from .captions import build_ass
 from .config import load, match_campaign
 
@@ -22,11 +22,26 @@ def job_dir(cfg: dict, job_id: int) -> Path:
 
 def _apply_options(cfg: dict, job: dict) -> dict:
     opts = json.loads(job["options"] or "{}")
+    camp = campaigns.get(int(job.get("campaign_id") or 0)) if job.get("campaign_id") else None
+    if camp:
+        campaigns.apply_to_cfg(cfg, camp)
     if opts.get("clips"):
         cfg["general"]["clips_per_video"] = int(opts["clips"])
     if opts.get("layout"):
-        cfg["render"]["layout"] = opts["layout"]
+        cfg["render"]["layout"] = opts["layout"]  # the user's own choice wins
     return cfg
+
+
+def _limit_to_range(score: np.ndarray, rng) -> np.ndarray:
+    """Campaign allows only part of the VOD: everything outside it can never be picked."""
+    if not rng:
+        return score
+    a, b = int(rng[0]), int(np.ceil(rng[1]))
+    s = score.copy()
+    low = float(np.min(score)) - 1000.0
+    s[:a] = low
+    s[b:] = low
+    return s
 
 
 def _is_long(cfg: dict, meta: dict) -> bool:
@@ -62,14 +77,15 @@ def render_one(cfg: dict, src: Path, offset: float, segments: list[dict], cdir: 
 def _judge(cfg: dict, chosen: list[dict], meta: dict, n: int, stage) -> list[dict]:
     """Rank candidate moments and write hooks: with local AI if available, else templates."""
     model = hooks.ollama_model(cfg) if cfg.get("ai", {}).get("enabled", True) else None
+    lang = cfg["transcribe"].get("language") or meta.get("lang") or "id"
     top = max(c["score"] for c in chosen) or 1.0
     for i, c in enumerate(chosen, 1):
-        c["hook"] = hooks.template_hook(c["transcript"], meta["uploader"])
+        c["hook"] = hooks.template_hook(c["transcript"], meta["uploader"], lang)
         c["title"] = ""
         c["final"] = c["score"] / top * 10
         if model:
             stage(f"AI lokal menilai momen {i}/{len(chosen)}")
-            r = hooks.ai_judge(cfg, model, meta["uploader"], meta["title"], c["transcript"])
+            r = hooks.ai_judge(cfg, model, meta["uploader"], meta["title"], c["transcript"], lang)
             if r:
                 c["final"] = 0.4 * c["final"] + 0.6 * r["score"] * 1.0
                 c["hook"] = r["hook"] or c["hook"]
@@ -91,25 +107,39 @@ def process_job(job_id: int, log=print) -> None:
     db.update_job(job_id, status="running", error="", stage="Mulai")
     try:
         job = db.get_job(job_id)
+        opts = json.loads(job["options"] or "{}")
         cfg = _apply_options(load(), job)
         jd = job_dir(cfg, job_id)
 
         stage("Ambil info video")
         meta = source.get_meta(job["source"], jd)
-        long_mode = _is_long(cfg, meta)
-        camp = match_campaign(cfg, meta["uploader"], meta["channel_url"])
+        # which campaign is this for? chosen by the user, or found from the campaign's sources/channels
+        camp = campaigns.get(int(job.get("campaign_id") or 0)) if job.get("campaign_id") else None
         if not camp:
-            from .autopilot import allowed_name
-            name = allowed_name(meta["uploader"], meta["channel_url"])
-            camp = {"name": f"Diizinkan: {name}"} if name else None
-        db.update_job(job_id, title=meta["title"], uploader=meta["uploader"], duration=meta["duration"],
-                      mode="sections" if long_mode else "full", campaign=camp["name"] if camp else "")
+            camp = campaigns.match(meta["uploader"], meta["channel_url"], job["source"])
+            if camp:
+                db.update_job(job_id, campaign_id=camp["id"])
+                cfg = _apply_options(load(), db.get_job(job_id))
+        rng = None
         if camp:
-            for k in ("min_seconds", "max_seconds"):
-                if k in camp:
-                    cfg["clip"][k] = camp[k]
-            c = cfg["clip"]
-            c["target_seconds"] = min(max(c["target_seconds"], c["min_seconds"]), c["max_seconds"])
+            rng = tuple(opts["range"]) if opts.get("range") else campaigns.range_for(camp, job["source"])
+            camp_name = camp["name"]
+        else:
+            old = match_campaign(cfg, meta["uploader"], meta["channel_url"])
+            if old:
+                for k in ("min_seconds", "max_seconds"):
+                    if k in old:
+                        cfg["clip"][k] = old[k]
+                c = cfg["clip"]
+                c["target_seconds"] = min(max(c["target_seconds"], c["min_seconds"]), c["max_seconds"])
+                camp_name = old["name"]
+            else:
+                from .autopilot import allowed_name
+                name = allowed_name(meta["uploader"], meta["channel_url"])
+                camp_name = f"Diizinkan: {name}" if name else ""
+        long_mode = _is_long(cfg, meta)
+        db.update_job(job_id, title=meta["title"], uploader=meta["uploader"], duration=meta["duration"],
+                      mode="sections" if long_mode else "full", campaign=camp_name)
 
         if long_mode:
             # long VOD: audio only (fast), video parts are fetched later per clip
@@ -126,20 +156,23 @@ def process_job(job_id: int, log=print) -> None:
         loud = highlights.loudness_per_second(wav)
         T = len(loud)
         heat = highlights.heatmap_per_second(meta.get("heatmap", []), T)
-        score = highlights.base_score(cfg, loud, heat)
+        score = _limit_to_range(highlights.base_score(cfg, loud, heat), rng)
 
         n = int(cfg["general"]["clips_per_video"])
-        if meta["duration"] <= cfg["transcribe"]["full_transcribe_max_minutes"] * 60:
+        if rng and rng[1] - rng[0] <= cfg["transcribe"]["full_transcribe_max_minutes"] * 60:
+            ranges = [(float(rng[0]), float(min(rng[1], meta["duration"])))]
+        elif meta["duration"] <= cfg["transcribe"]["full_transcribe_max_minutes"] * 60:
             ranges = [(0.0, float(meta["duration"]))]
         else:
             ranges = highlights.candidate_ranges(score, int(n * cfg["transcribe"]["candidates_per_clip"]))
         stage(f"Transkrip {len(ranges)} bagian")
         segments = transcribe.transcribe_ranges(wav, ranges, cfg, jd / "transcript.json", stage)
-        score = score + highlights.transcript_score(cfg, segments, T)
+        meta["lang"] = transcribe.detected_language(jd / "transcript.json")
+        score = _limit_to_range(score + highlights.transcript_score(cfg, segments, T), rng)
         np.save(jd / "score.npy", score)
 
         stage("Pilih momen terbaik")
-        chosen = highlights.choose_clips(cfg, score, segments, meta["duration"], n=n * 2)
+        chosen = highlights.choose_clips(cfg, score, segments, meta["duration"], n=n * 2, bounds=rng)
         if not chosen:
             raise RuntimeError("Tidak ada momen yang cocok ditemukan.")
         chosen = _judge(cfg, chosen, meta, n, stage)

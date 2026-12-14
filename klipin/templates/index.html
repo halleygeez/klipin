@@ -6,7 +6,12 @@
   <form method="post" action="/jobs" class="row">
     <input name="source" required placeholder="Link YouTube / Twitch VOD / X, atau path file lokal (C:\video\vod.mp4)" style="flex:1; min-width:320px">
     <label class="muted">Jumlah klip <input name="clips" type="number" min="1" max="20" value="{{ cfg.general.clips_per_video }}" style="width:70px"></label>
+    <select name="campaign_id">
+      <option value="0">Tanpa campaign</option>
+      {% for c in camps %}<option value="{{ c.id }}">Campaign: {{ c.name }}</option>{% endfor %}
+    </select>
     <select name="layout">
+      <option value="">Layout otomatis</option>
       <option value="blur">Gameplay + background blur</option>
       <option value="crop">Crop tengah (podcast / 1 orang)</option>
       <option value="split">Facecam atas + gameplay bawah</option>
@@ -18,7 +23,7 @@
     Video di atas {{ cfg.general.full_download_max_minutes }} menit otomatis pakai <b>mode video panjang</b>
     (audio dulu, video hanya bagian yang jadi klip), cocok untuk VOD stream berjam-jam.
     AI lokal untuk hook & pilih momen: {% if ai_model %}<b>aktif ({{ ai_model }})</b>{% else %}<b>belum terpasang</b> (pakai template; opsional, lihat README bagian "AI lokal"){% endif %}.
-    Campaign terdaftar: {{ cfg.campaigns|length }} (atur di <code>config.toml</code>).
+    Campaign aktif: <b>{{ camps|length }}</b> (atur di halaman <a href="/campaigns">Campaign</a>).
   </p>
 </div>
 

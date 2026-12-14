@@ -9,7 +9,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import autopilot, db, hooks, posting, proc, updater
+from . import autopilot, campaigns, db, hooks, posting, proc, updater
 from .config import load
 from .pipeline import Worker
 from .transcribe import has_cuda
@@ -85,14 +85,30 @@ def index(request: Request):
     running = any(j["status"] in ("queued", "running") for j in jobs)
     return templates.TemplateResponse(request, "index.html", {
         "jobs": jobs, "running": running, "cuda": has_cuda(), "cfg": load(),
-        "ai_model": hooks.ollama_model(load()),
+        "ai_model": hooks.ollama_model(load()), "camps": campaigns.all(active_only=True),
     })
 
 
-@app.post("/jobs")
-def create_job(source: str = Form(...), clips: int = Form(6), layout: str = Form("blur")):
-    job_id = db.add_job(source.strip(), {"clips": clips, "layout": layout})
+def _new_job(source: str, clips: int, layout: str, campaign_id: int = 0, rng=None) -> int:
+    opts = {"clips": clips}
+    if layout in ("blur", "crop", "split"):
+        opts["layout"] = layout
+    if rng:
+        opts["range"] = list(rng)
+    job_id = db.add_job(source.strip(), opts)
+    if campaign_id:
+        camp = campaigns.get(campaign_id)
+        db.update_job(job_id, campaign_id=campaign_id, campaign=camp["name"] if camp else "")
     worker.submit_job(job_id)
+    return job_id
+
+
+@app.post("/jobs")
+def create_job(source: str = Form(...), clips: int = Form(6), layout: str = Form(""),
+               campaign_id: int = Form(0)):
+    camp = campaigns.get(campaign_id) if campaign_id else None
+    rng = campaigns.range_for(camp, source.strip()) if camp else None
+    job_id = _new_job(source, clips, layout, campaign_id, rng)
     return RedirectResponse(f"/job/{job_id}", status_code=303)
 
 
@@ -213,20 +229,89 @@ def autopilot_run():
     return RedirectResponse("/autopilot", status_code=303)
 
 
+# ---------- Campaign ----------
+
+@app.get("/campaigns")
+def campaigns_page(request: Request):
+    camps = campaigns.all()
+    for c in camps:
+        c["n_jobs"] = db.q("SELECT COUNT(*) n FROM jobs WHERE campaign_id=?", (c["id"],))[0]["n"]
+        c["n_clips"] = db.q("SELECT COUNT(*) n FROM clips JOIN jobs ON jobs.id=clips.job_id "
+                            "WHERE jobs.campaign_id=? AND clips.status!='rejected'", (c["id"],))[0]["n"]
+        c["src"] = campaigns.parse_sources(c["sources"])
+    return templates.TemplateResponse(request, "campaigns.html", {"camps": camps, "presets": campaigns.PRESETS})
+
+
+@app.get("/campaign/new")
+def campaign_new(request: Request, preset: str = ""):
+    c = dict(campaigns.PRESETS.get(preset) or {"post_to": "yt,tt,ig", "language": "id",
+                                                "min_seconds": 15, "max_seconds": 60})
+    c.setdefault("active", 1)
+    return templates.TemplateResponse(request, "campaign_edit.html", {"c": c, "cid": 0})
+
+
+@app.get("/campaign/{cid}")
+def campaign_edit(request: Request, cid: int):
+    c = campaigns.get(cid)
+    if not c:
+        raise HTTPException(404)
+    return templates.TemplateResponse(request, "campaign_edit.html", {"c": c, "cid": cid})
+
+
+@app.post("/campaign/save")
+async def campaign_save(request: Request):
+    form = await request.form()
+    data = {k: str(form.get(k, "")).strip() for k in campaigns.FIELDS}
+    data["post_to"] = ",".join(p for p in ("yt", "tt", "ig") if form.get(f"pt_{p}"))
+    data["active"] = 1 if form.get("active") else 0
+    if not data["name"]:
+        return _message(request, "Nama campaign kosong", "Isi nama campaign dulu.")
+    cid = campaigns.save(data, int(form.get("cid") or 0) or None)
+    return RedirectResponse(f"/campaigns#camp{cid}", status_code=303)
+
+
+@app.post("/campaign/{cid}/delete")
+def campaign_delete(cid: int):
+    campaigns.delete(cid)
+    return RedirectResponse("/campaigns", status_code=303)
+
+
+@app.post("/campaign/{cid}/run")
+def campaign_run(request: Request, cid: int, clips: int = Form(3), source: str = Form("")):
+    camp = campaigns.get(cid)
+    if not camp:
+        raise HTTPException(404)
+    srcs = campaigns.parse_sources(camp["sources"])
+    if source.strip():
+        srcs = [s for s in srcs if s["url"] == source.strip()] or [{"url": source.strip(), "range": None}]
+    if not srcs:
+        return _message(request, "Belum ada video sumber",
+                        "Tambahkan link video sumber di campaign ini (tombol <b>Ubah</b>), lalu coba lagi.")
+    last = 0
+    for s_ in srcs:
+        last = _new_job(s_["url"], clips, "", cid, s_["range"])
+    return RedirectResponse(f"/job/{last}" if len(srcs) == 1 else "/", status_code=303)
+
+
 # ---------- Siap Posting ----------
 
 @app.get("/posting")
 def posting_page(request: Request, show: str = "todo"):
-    rows = db.q("SELECT c.*, j.title AS job_title, j.uploader, j.source, j.campaign FROM clips c "
+    rows = db.q("SELECT c.*, j.title AS job_title, j.uploader, j.source, j.campaign, j.campaign_id FROM clips c "
                 "JOIN jobs j ON j.id=c.job_id WHERE c.status IN ('new','approved') AND c.path!='' "
                 "ORDER BY c.status='approved' DESC, c.created DESC LIMIT 80")
-    items = []
+    items, camp_cache = [], {}
     for r in rows:
+        cid = r.get("campaign_id") or 0
+        if cid and cid not in camp_cache:
+            camp_cache[cid] = campaigns.get(cid)
+        camp = camp_cache.get(cid)
+        plats = [p for p in posting.PLATFORMS if not camp or p in campaigns.platforms(camp)] or list(posting.PLATFORMS)
         done = set(filter(None, (r.get("posted") or "").split(",")))
-        if show == "todo" and done >= set(posting.PLATFORMS):
+        if show == "todo" and done >= set(plats):
             continue
         job = {"title": r["job_title"], "uploader": r["uploader"], "source": r["source"]}
-        items.append({"c": r, "done": done, "t": posting.texts(r, job)})
+        items.append({"c": r, "done": done, "t": posting.texts(r, job, camp), "camp": camp, "plats": plats})
     return templates.TemplateResponse(request, "posting.html", {
         "items": items, "platforms": posting.PLATFORMS, "pages": posting.UPLOAD_PAGES, "show": show})
 
