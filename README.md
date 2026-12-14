@@ -26,7 +26,12 @@ pip install -r requirements.txt
 copy config.example.toml config.toml
 ```
 
-**macOS**: `brew install python ffmpeg deno`, lalu langkah yang sama (`source .venv/bin/activate`, `cp config.example.toml config.toml`).
+**macOS (Intel atau Apple Silicon, tanpa Homebrew)**: download repo (tombol hijau **Code → Download ZIP** di GitHub, lalu klik dua kali file zip-nya), buka Terminal, lalu:
+```bash
+cd ~/Downloads/klipin-main
+bash mac.sh
+```
+Pertama kali, `mac.sh` otomatis download Python 3.12, ffmpeg, Deno, dan semua library ke dalam folder ini (sekitar 10–15 menit), lalu membuka dashboard di browser. Berikutnya, perintah yang sama langsung membuka dashboard. Butuh macOS 11 (Big Sur) atau lebih baru.
 
 **Linux**: `sudo apt install python3-venv ffmpeg` + Deno dari deno.com, lalu sama.
 
