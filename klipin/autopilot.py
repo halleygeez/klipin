@@ -94,7 +94,7 @@ def run_once(log=print) -> str:
     if budget <= 0:
         return "Batas video per hari sudah tercapai."
     now = time.time()
-    candidates = []
+    candidates, errors, listed = [], [], 0
     for entry in s["watch"]:
         if not entry.strip():
             continue
@@ -102,7 +102,9 @@ def run_once(log=print) -> str:
             items = _list(_source_url(entry, 15), 15)
         except Exception as e:  # noqa: BLE001
             log(f"[autopilot] gagal cari '{entry}': {e}")
+            errors.append(f"gagal cari '{entry}': {str(e)[:200]}")
             continue
+        listed += len(items)
         for it in items:
             vid = it["id"]
             if db.q("SELECT 1 FROM found WHERE video_id=?", (vid,)):
@@ -123,6 +125,8 @@ def run_once(log=print) -> str:
             d = _details(vid)
         except Exception as e:  # noqa: BLE001
             log(f"[autopilot] skip {vid}: {e}")
+            if len(errors) < 3:
+                errors.append(f"gagal buka video {vid}: {str(e)[:200]}")
             continue
         up = float(d.get("timestamp") or 0)
         if not up and d.get("upload_date"):
@@ -163,7 +167,10 @@ def run_once(log=print) -> str:
             queued += 1
         else:
             db.ex("UPDATE found SET status='skipped', reason='batas harian' WHERE video_id=?", (r["video_id"],))
-    return f"Dicek {checked} video baru, {queued} masuk antrean."
+    msg = f"Hasil pencarian {listed} video, {checked} dicek, {queued} masuk antrean."
+    if errors:
+        msg += " Masalah: " + " | ".join(errors)
+    return msg
 
 
 _on_new_job = None
