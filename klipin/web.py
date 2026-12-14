@@ -9,7 +9,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import db, proc, updater
+from . import autopilot, db, posting, proc, updater
 from .config import load
 from .pipeline import Worker
 from .transcribe import has_cuda
@@ -19,6 +19,7 @@ cfg = load()
 db.init(cfg["general"]["data_dir"])
 worker = Worker()
 worker.start()
+autopilot.start(worker.submit_job)
 
 app = FastAPI(title="Klipin")
 templates = Jinja2Templates(directory=str(HERE / "templates"))
@@ -169,3 +170,69 @@ def clip_thumb(clip_id: int):
 def clip_download(clip_id: int):
     p = _clip_file(clip_id, ".mp4")
     return FileResponse(p, media_type="video/mp4", filename=p.name)
+
+
+# ---------- Autopilot ----------
+
+def _lines(text: str) -> list[str]:
+    return [x.strip() for x in text.splitlines() if x.strip()]
+
+
+@app.get("/autopilot")
+def autopilot_page(request: Request):
+    s = autopilot.settings()
+    found = db.q("SELECT * FROM found ORDER BY found_at DESC, score DESC LIMIT 60")
+    return templates.TemplateResponse(request, "autopilot.html", {"s": s, "found": found, "now": __import__("time").time()})
+
+
+@app.post("/autopilot")
+def autopilot_save(enabled: str = Form(""), interval_hours: float = Form(3), max_videos_per_day: int = Form(4),
+                   clips_per_video: int = Form(3), max_age_days: float = Form(3), min_views: int = Form(5000),
+                   min_minutes: float = Form(3), max_hours: float = Form(8), only_allowed: str = Form(""),
+                   layout: str = Form("blur"), watch: str = Form(""), allowed: str = Form("")):
+    s = autopilot.settings()
+    was_on = s["enabled"]
+    s.update(enabled=bool(enabled), interval_hours=max(0.5, interval_hours),
+             max_videos_per_day=max(0, max_videos_per_day), clips_per_video=max(1, min(10, clips_per_video)),
+             max_age_days=max_age_days, min_views=max(0, min_views), min_minutes=min_minutes, max_hours=max_hours,
+             only_allowed=bool(only_allowed), layout=layout if layout in ("blur", "crop", "split") else "blur",
+             watch=_lines(watch), allowed=_lines(allowed))
+    if s["enabled"] and not was_on:
+        s["last_run"] = 0  # run right away when switched on
+    autopilot.save(s)
+    return RedirectResponse("/autopilot", status_code=303)
+
+
+@app.post("/autopilot/run")
+def autopilot_run():
+    threading.Thread(target=autopilot.run_now, daemon=True).start()
+    return RedirectResponse("/autopilot", status_code=303)
+
+
+# ---------- Siap Posting ----------
+
+@app.get("/posting")
+def posting_page(request: Request, show: str = "todo"):
+    rows = db.q("SELECT c.*, j.title AS job_title, j.uploader, j.source, j.campaign FROM clips c "
+                "JOIN jobs j ON j.id=c.job_id WHERE c.status IN ('new','approved') AND c.path!='' "
+                "ORDER BY c.status='approved' DESC, c.created DESC LIMIT 80")
+    items = []
+    for r in rows:
+        done = set(filter(None, (r.get("posted") or "").split(",")))
+        if show == "todo" and done >= set(posting.PLATFORMS):
+            continue
+        job = {"title": r["job_title"], "uploader": r["uploader"], "source": r["source"]}
+        items.append({"c": r, "done": done, "t": posting.texts(r, job)})
+    return templates.TemplateResponse(request, "posting.html", {
+        "items": items, "platforms": posting.PLATFORMS, "pages": posting.UPLOAD_PAGES, "show": show})
+
+
+@app.post("/clip/{clip_id}/posted")
+def mark_posted(clip_id: int, platform: str = Form(...)):
+    clip = db.get_clip(clip_id)
+    if not clip or platform not in posting.PLATFORMS:
+        raise HTTPException(400)
+    done = set(filter(None, (clip.get("posted") or "").split(",")))
+    done ^= {platform}  # toggle
+    db.update_clip(clip_id, posted=",".join(sorted(done)))
+    return RedirectResponse(f"/posting#clip{clip_id}", status_code=303)

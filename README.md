@@ -82,6 +82,8 @@ Isi `[[campaigns]]` di `config.toml` dengan kreator yang punya campaign clipping
 
 ## Roadmap
 - [x] Fase 1: link → klip 9:16 bersubtitle + dashboard review
-- [ ] Fase 2: upload otomatis ke YouTube (YouTube Data API) + jadwal
-- [ ] Fase 3: riset otomatis (pantau channel campaign, ranking video yang sedang naik) + LLM lokal (Ollama) untuk menilai momen dan menulis judul
+- [x] Autopilot: cari video baru dari kata pencarian / channel, ranking views per jam, klip otomatis (ON/OFF, batas per hari, daftar kreator yang diizinkan)
+- [x] Siap Posting: judul, caption, hashtag untuk YouTube Shorts, TikTok, IG Reels + tanda sudah diposting
+- [ ] Upload otomatis (perlu audit API platform, atau layanan perantara)
+- [ ] LLM lokal (Ollama) untuk menilai momen dan menulis judul
 - [ ] Fase 4: TikTok / Instagram, multi akun, statistik views & estimasi penghasilan

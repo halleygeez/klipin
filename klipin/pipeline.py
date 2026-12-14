@@ -76,6 +76,10 @@ def process_job(job_id: int, log=print) -> None:
         meta = source.get_meta(job["source"], jd)
         long_mode = _is_long(cfg, meta)
         camp = match_campaign(cfg, meta["uploader"], meta["channel_url"])
+        if not camp:
+            from .autopilot import allowed_name
+            name = allowed_name(meta["uploader"], meta["channel_url"])
+            camp = {"name": f"Diizinkan: {name}"} if name else None
         db.update_job(job_id, title=meta["title"], uploader=meta["uploader"], duration=meta["duration"],
                       mode="sections" if long_mode else "full", campaign=camp["name"] if camp else "")
         if camp:

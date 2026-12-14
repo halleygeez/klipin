@@ -27,11 +27,16 @@
   .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)); gap:18px; }
   video { width:100%; aspect-ratio:9/16; background:#000; border-radius:8px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .navl { color:var(--text); text-decoration:none; font-size:15px; font-weight:600; padding:6px 10px; border-radius:8px; }
+  .navl:hover { background:var(--line); }
   .warn { border-color:#7a5d00; background:#221c05; }
 </style>
 </head>
 <body>
 <header><a href="/">Klipin</a><span class="tag">tool clipping lokal: link masuk, klip 9:16 bersubtitle keluar</span>
+  <nav class="row" style="margin-left:12px">
+    <a class="navl" href="/">Klip</a><a class="navl" href="/autopilot">Autopilot</a><a class="navl" href="/posting">Siap Posting</a>
+  </nav>
   <span style="flex:1"></span>
   <a class="tag" href="/update" style="font-size:13px;font-weight:400;color:var(--muted)">versi {{ version }} · cek update</a>
   <form method="post" action="/shutdown" onsubmit="return confirm('Matikan Klipin? Proses yang sedang jalan akan berhenti.')" style="margin:0"><button class="ghost">Stop Klipin</button></form>

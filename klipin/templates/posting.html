@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h2 style="margin-top:0">Siap Posting</h2>
+  <p class="muted">Cara posting: klik <b>Download</b> → buka halaman upload platformnya (tombol di bawah, bisa langsung dari Mac) →
+  pilih video → klik <b>Salin</b> lalu tempel judul/caption → upload → klik <b>Sudah diposting</b>.
+  Klip yang sudah kamu <b>Approve</b> muncul paling atas.</p>
+  <p class="muted">Tampilkan: <a href="/posting?show=todo">belum selesai</a> · <a href="/posting?show=all">semua</a></p>
+</div>
+{% if not items %}<div class="card"><p class="muted">Belum ada klip. Klip baru muncul di sini otomatis.</p></div>{% endif %}
+{% for it in items %}{% set c = it.c %}
+<div class="card" id="clip{{ c.id }}" style="display:grid;grid-template-columns:200px 1fr;gap:18px">
+  <div>
+    <video controls preload="none" poster="/clip/{{ c.id }}/thumb" src="/clip/{{ c.id }}/video"></video>
+    <p><a href="/clip/{{ c.id }}/download"><button>Download video</button></a></p>
+    <p class="muted"><span class="pill {{ c.status }}">{{ c.status }}</span> · {{ c.uploader }}
+      {% if c.uploader and not c.campaign %}<br><span class="err">Kreator belum diizinkan, risiko klaim hak cipta.</span>{% endif %}</p>
+  </div>
+  <div>
+    {% for p, name in platforms.items() %}
+    <div style="border-top:1px solid var(--line);padding:10px 0">
+      <div class="row" style="justify-content:space-between">
+        <b>{{ name }}</b>
+        <div class="row">
+          <a href="{{ pages[p] }}" target="_blank"><button class="ghost" type="button">Buka halaman upload</button></a>
+          <form method="post" action="/clip/{{ c.id }}/posted" style="margin:0"><input type="hidden" name="platform" value="{{ p }}">
+            {% if p in it.done %}<button class="ok">Sudah diposting ✓</button>{% else %}<button class="ghost">Tandai sudah diposting</button>{% endif %}</form>
+        </div>
+      </div>
+      {% if it.t[p].title %}
+      <label class="muted">Judul</label>
+      <div class="row"><input value="{{ it.t[p].title }}" style="flex:1" id="t{{ c.id }}{{ p }}"><button type="button" class="ghost" onclick="cp('t{{ c.id }}{{ p }}', this)">Salin</button></div>
+      {% endif %}
+      <label class="muted">{{ "Deskripsi" if p == "yt" else "Caption" }}</label>
+      <div class="row"><textarea rows="3" style="flex:1" id="c{{ c.id }}{{ p }}">{{ it.t[p].caption }}</textarea><button type="button" class="ghost" onclick="cp('c{{ c.id }}{{ p }}', this)">Salin</button></div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+<script>
+function cp(id, btn) {
+  const el = document.getElementById(id);
+  const done = () => { const t = btn.textContent; btn.textContent = "Tersalin ✓"; setTimeout(() => btn.textContent = t, 1500); };
+  if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(el.value).then(done); }
+  else { el.select(); document.execCommand("copy"); done(); }
+}
+</script>
+{% endblock %}

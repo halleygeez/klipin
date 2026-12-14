@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block body %}
+<form method="post" action="/autopilot">
+<div class="card {{ '' if s.enabled else 'warn' }}">
+  <div class="row" style="justify-content:space-between">
+    <h2 style="margin:0">Autopilot {{ "NYALA" if s.enabled else "MATI" }}</h2>
+    <label class="row" style="font-size:18px"><input type="checkbox" name="enabled" value="1" {{ "checked" if s.enabled }} style="width:22px;height:22px"> Nyalakan</label>
+  </div>
+  <p class="muted">Kalau nyala, tiap {{ s.interval_hours }} jam Klipin mencari video baru dari daftar di bawah, memilih yang views-nya paling cepat naik,
+  lalu membuat klipnya sendiri. Klipin harus tetap terbuka (jendela Terminal boleh di-minimize).</p>
+  <p class="muted">Terakhir jalan: {% if s.last_run %}{{ ((now - s.last_run) / 60)|int }} menit lalu · {{ s.last_result }}{% else %}belum pernah{% endif %}</p>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Yang dicari (satu per baris)</h3>
+  <p class="muted">Tulis kata pencarian (contoh: <code>Windah Basudara GTA 6</code>, <code>GTA 6 funny moments</code>, <code>podcast deddy corbuzier</code>)
+  atau channel YouTube (contoh: <code>@WindahBasudara</code>).</p>
+  <textarea name="watch" rows="6" style="width:100%">{{ s.watch|join("\n") }}</textarea>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Kreator yang diizinkan (satu per baris)</h3>
+  <p class="muted">Kreator yang punya campaign clipping atau sudah kasih izin. Video dari kreator lain tetap bisa diproses tapi diberi peringatan,
+  karena rawan kena Content ID / klaim hak cipta.</p>
+  <textarea name="allowed" rows="4" style="width:100%">{{ s.allowed|join("\n") }}</textarea>
+  <label class="row" style="margin-top:8px"><input type="checkbox" name="only_allowed" value="1" {{ "checked" if s.only_allowed }}> Hanya proses video dari kreator yang diizinkan (paling aman)</label>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Aturan</h3>
+  <div class="row">
+    <label class="muted">Cek tiap <input name="interval_hours" type="number" step="0.5" min="0.5" value="{{ s.interval_hours }}" style="width:70px"> jam</label>
+    <label class="muted">Maks <input name="max_videos_per_day" type="number" min="0" value="{{ s.max_videos_per_day }}" style="width:70px"> video / hari</label>
+    <label class="muted"><input name="clips_per_video" type="number" min="1" max="10" value="{{ s.clips_per_video }}" style="width:60px"> klip per video</label>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label class="muted">Video maks umur <input name="max_age_days" type="number" step="0.5" value="{{ s.max_age_days }}" style="width:70px"> hari</label>
+    <label class="muted">Min views <input name="min_views" type="number" value="{{ s.min_views }}" style="width:100px"></label>
+    <label class="muted">Durasi <input name="min_minutes" type="number" step="1" value="{{ s.min_minutes }}" style="width:60px"> menit sampai <input name="max_hours" type="number" step="0.5" value="{{ s.max_hours }}" style="width:60px"> jam</label>
+    <select name="layout">
+      <option value="blur" {{ "selected" if s.layout == "blur" }}>Gameplay + background blur</option>
+      <option value="crop" {{ "selected" if s.layout == "crop" }}>Crop tengah (podcast)</option>
+      <option value="split" {{ "selected" if s.layout == "split" }}>Facecam atas + gameplay bawah</option>
+    </select>
+  </div>
+  <p class="muted">Di laptop tanpa GPU, 1 video panjang bisa makan 20 sampai 60 menit, jadi 3 sampai 5 video per hari sudah cukup.</p>
+  <div class="row"><button>Simpan</button></div>
+</div>
+</form>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <h3 style="margin:0">Video yang ditemukan</h3>
+    <form method="post" action="/autopilot/run"><button class="ghost">Cari sekarang</button></form>
+  </div>
+  {% if not found %}<p class="muted">Belum ada. Klik "Cari sekarang" untuk mencoba.</p>{% else %}
+  <table>
+    <tr><th>Video</th><th>Views</th><th>Umur</th><th>Status</th></tr>
+    {% for f in found %}
+    <tr>
+      <td><a href="{{ f.url }}" target="_blank">{{ f.title }}</a><br><span class="muted">{{ f.channel }} · dari "{{ f.source }}"</span></td>
+      <td>{{ "{:,}".format(f.views) }}</td>
+      <td>{% if f.uploaded %}{{ ((now - f.uploaded) / 3600)|int }} jam{% endif %}</td>
+      <td>{% if f.job_id %}<a href="/job/{{ f.job_id }}"><span class="pill done">diproses</span></a>
+          {% elif f.status == "skipped" %}<span class="pill">dilewati</span> <span class="muted">{{ f.reason }}</span>
+          {% else %}<span class="pill">{{ f.status }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endblock %}
