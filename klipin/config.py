@@ -5,14 +5,21 @@ import tomllib
 from copy import deepcopy
 from pathlib import Path
 
+import os
+
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG_PATH = ROOT / "config.toml"
+# Where user files live (config, data). mac.sh sets KLIPIN_HOME=~/Klipin so that
+# replacing the app folder with a new version never deletes your clips or settings.
+HOME = Path(os.environ.get("KLIPIN_HOME") or ROOT)
+CONFIG_PATH = HOME / "config.toml"
 
 DEFAULTS: dict = {
     "general": {
         "data_dir": "data",
         "clips_per_video": 6,
         "max_download_height": 1080,
+        # URL videos longer than this: download audio first, then only the video parts that become clips
+        "full_download_max_minutes": 30,
     },
     "clip": {
         "min_seconds": 20,
@@ -24,6 +31,7 @@ DEFAULTS: dict = {
         "model": "auto",  # auto = large-v3 on NVIDIA GPU, small on CPU
         "language": "",  # "" = auto detect, or "id" / "en"
         "full_transcribe_max_minutes": 25,
+        "candidates_per_clip": 2.5,  # long videos: how many candidate moments to transcribe per wanted clip
     },
     "highlight": {
         "weight_heatmap": 3.0,
@@ -82,7 +90,7 @@ def load() -> dict:
         cfg = deepcopy(DEFAULTS)
     data_dir = Path(cfg["general"]["data_dir"])
     if not data_dir.is_absolute():
-        data_dir = ROOT / data_dir
+        data_dir = HOME / data_dir
     cfg["general"]["data_dir"] = data_dir
     return cfg
 

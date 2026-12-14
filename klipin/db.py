@@ -42,6 +42,14 @@ def init(data_dir: Path) -> None:
     _conn = sqlite3.connect(data_dir / "klipin.db", check_same_thread=False)
     _conn.row_factory = sqlite3.Row
     _conn.executescript(SCHEMA)
+    have = {r[1] for r in _conn.execute("PRAGMA table_info(clips)")}
+    for col, typ in (("src_path", "TEXT DEFAULT ''"), ("src_offset", "REAL DEFAULT 0")):
+        if col not in have:
+            _conn.execute(f"ALTER TABLE clips ADD COLUMN {col} {typ}")
+    have = {r[1] for r in _conn.execute("PRAGMA table_info(jobs)")}
+    for col, typ in (("duration", "REAL DEFAULT 0"), ("mode", "TEXT DEFAULT ''")):
+        if col not in have:
+            _conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {typ}")
     # jobs that were running when the app stopped go back to the queue
     _conn.execute("UPDATE jobs SET status='queued' WHERE status='running'")
     _conn.commit()

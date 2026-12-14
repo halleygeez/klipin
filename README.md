@@ -26,12 +26,14 @@ pip install -r requirements.txt
 copy config.example.toml config.toml
 ```
 
-**macOS (Intel atau Apple Silicon, tanpa Homebrew)**: download repo (tombol hijau **Code → Download ZIP** di GitHub, lalu klik dua kali file zip-nya), buka Terminal, lalu:
-```bash
-cd ~/Downloads/klipin-main
-bash mac.sh
-```
-Pertama kali, `mac.sh` otomatis download Python 3.12, ffmpeg, Deno, dan semua library ke dalam folder ini (sekitar 10–15 menit), lalu membuka dashboard di browser. Berikutnya, perintah yang sama langsung membuka dashboard. Butuh macOS 11 (Big Sur) atau lebih baru.
+**macOS (Intel atau Apple Silicon, tanpa Homebrew, tanpa ngetik)**:
+1. Di GitHub klik **Code → Download ZIP**, lalu klik dua kali zip-nya di Downloads.
+2. Buka folder `klipin-main`, **klik kanan** `Klipin.command` → **Open** → **Open** (hanya pertama kali, karena macOS memblokir file dari internet).
+3. Pertama kali dia otomatis memasang semuanya (±10–15 menit), lalu dashboard terbuka di browser.
+4. Setelah itu muncul ikon **Klipin** di Desktop. Lain kali cukup klik dua kali ikon itu.
+
+Matikan lewat tombol **Stop Klipin** di dashboard. Update lewat **cek update** di pojok kanan atas.
+Klip, pengaturan (`config.toml`), dan program pendukung disimpan di folder `~/Klipin`, jadi aman saat ganti versi. Butuh macOS 11 (Big Sur) atau lebih baru.
 
 **Linux**: `sudo apt install python3-venv ffmpeg` + Deno dari deno.com, lalu sama.
 
@@ -57,7 +59,7 @@ Atau tanpa dashboard:
 python -m klipin run "https://www.youtube.com/watch?v=..." --clips 6 --layout blur
 ```
 
-Hasil ada di `data/jobs/<nomor>/clips/`.
+Hasil ada di `data/jobs/<nomor>/clips/` (di Mac: `~/Klipin/data/jobs/<nomor>/clips/`).
 
 ### Layout
 | Layout | Cocok untuk |

@@ -9,61 +9,94 @@ from pathlib import Path
 
 import numpy as np
 
-from . import db, highlights, render, source, transcribe
+from . import db, highlights, proc, render, source, transcribe
 from .captions import build_ass
 from .config import load, match_campaign
+
+SECTION_PAD = 15.0  # seconds of extra video kept around each clip so small edits need no re-download
 
 
 def job_dir(cfg: dict, job_id: int) -> Path:
     return cfg["general"]["data_dir"] / "jobs" / str(job_id)
 
 
-def _segments(cfg, jd: Path, wav: Path, ranges) -> list[dict]:
-    return transcribe.transcribe_ranges(wav, ranges, cfg, jd / "transcript.json")
-
-
-def render_one(cfg: dict, jd: Path, src: Path, segments: list[dict], clip_id: int,
-               start: float, end: float, hook: str) -> Path:
-    cdir = jd / "clips" / str(clip_id)
-    cdir.mkdir(parents=True, exist_ok=True)
-    words = transcribe.words_in(segments, start, end)
-    ass = build_ass(words, start, end, hook, cfg, cdir / "subs.ass")
-    out = render.render_clip(src, start, end, ass, cdir / f"clip_{clip_id}.mp4", cfg)
-    render.thumbnail(out)
-    return out
-
-
-def process_job(job_id: int, log=print) -> None:
-    cfg = load()
-    job = db.get_job(job_id)
+def _apply_options(cfg: dict, job: dict) -> dict:
     opts = json.loads(job["options"] or "{}")
     if opts.get("clips"):
         cfg["general"]["clips_per_video"] = int(opts["clips"])
     if opts.get("layout"):
         cfg["render"]["layout"] = opts["layout"]
-    jd = job_dir(cfg, job_id)
+    return cfg
 
+
+def _is_long(cfg: dict, meta: dict) -> bool:
+    """Long URL videos use 'sections' mode: audio first, then only the needed video parts."""
+    return bool(meta["url"]) and meta["duration"] > cfg["general"]["full_download_max_minutes"] * 60
+
+
+def _clip_source(cfg: dict, meta: dict, jd: Path, cdir: Path, start: float, end: float,
+                 old: dict | None, report) -> tuple[Path, float]:
+    """Return (video file, offset of that file in the original video) covering start..end."""
+    if not _is_long(cfg, meta):
+        return source.download_full(meta, jd, cfg["general"]["max_download_height"], report), 0.0
+    if old and old.get("src_path") and Path(old["src_path"]).exists():
+        off = float(old["src_offset"] or 0)
+        length = source.probe_duration(Path(old["src_path"]))
+        if off <= start and end <= off + length - 0.2:
+            return Path(old["src_path"]), off
+    a = max(0.0, start - SECTION_PAD)
+    b = min(meta["duration"], end + SECTION_PAD)
+    path = source.download_section(meta, cdir, a, b, cfg["general"]["max_download_height"], report)
+    return path, a
+
+
+def render_one(cfg: dict, src: Path, offset: float, segments: list[dict], cdir: Path, clip_id: int,
+               start: float, end: float, hook: str) -> Path:
+    words = transcribe.words_in(segments, start, end)
+    ass = build_ass(words, start, end, hook, cfg, cdir / "subs.ass")
+    out = render.render_clip(src, start - offset, end - offset, ass, cdir / f"clip_{clip_id}.mp4", cfg)
+    render.thumbnail(out)
+    return out
+
+
+def process_job(job_id: int, log=print) -> None:
     def stage(s):
+        proc.check(job_id)  # stops the job here when the user pressed "Batalkan"
         log(f"[job {job_id}] {s}")
         db.update_job(job_id, stage=s)
 
-    db.update_job(job_id, status="running", error="")
+    proc.clear(job_id)
+    db.update_job(job_id, status="running", error="", stage="Mulai")
     try:
-        stage("Download video")
-        meta = source.fetch(job["source"], jd, cfg["general"]["max_download_height"])
+        job = db.get_job(job_id)
+        cfg = _apply_options(load(), job)
+        jd = job_dir(cfg, job_id)
+
+        stage("Ambil info video")
+        meta = source.get_meta(job["source"], jd)
+        long_mode = _is_long(cfg, meta)
         camp = match_campaign(cfg, meta["uploader"], meta["channel_url"])
-        db.update_job(job_id, title=meta["title"], uploader=meta["uploader"],
-                      campaign=camp["name"] if camp else "")
+        db.update_job(job_id, title=meta["title"], uploader=meta["uploader"], duration=meta["duration"],
+                      mode="sections" if long_mode else "full", campaign=camp["name"] if camp else "")
         if camp:
             for k in ("min_seconds", "max_seconds"):
                 if k in camp:
                     cfg["clip"][k] = camp[k]
-            cfg["clip"]["target_seconds"] = min(max(cfg["clip"]["target_seconds"], cfg["clip"]["min_seconds"]),
-                                                cfg["clip"]["max_seconds"])
-        src = Path(meta["path"])
+            c = cfg["clip"]
+            c["target_seconds"] = min(max(c["target_seconds"], c["min_seconds"]), c["max_seconds"])
 
-        stage("Analisis audio")
-        wav = source.extract_audio(src, jd)
+        if long_mode:
+            # long VOD: audio only (fast), video parts are fetched later per clip
+            audio_src = source.download_audio(meta, jd, stage)
+        else:
+            audio_src = source.download_full(meta, jd, cfg["general"]["max_download_height"], stage)
+        if not meta["duration"]:
+            meta["duration"] = source.probe_duration(audio_src)
+            source.save_meta(jd, meta)
+
+        stage("Ubah audio untuk analisis")
+        wav = source.extract_audio(audio_src, jd)
+        stage("Analisis volume + grafik 'Most replayed'")
         loud = highlights.loudness_per_second(wav)
         T = len(loud)
         heat = highlights.heatmap_per_second(meta.get("heatmap", []), T)
@@ -73,9 +106,9 @@ def process_job(job_id: int, log=print) -> None:
         if meta["duration"] <= cfg["transcribe"]["full_transcribe_max_minutes"] * 60:
             ranges = [(0.0, float(meta["duration"]))]
         else:
-            ranges = highlights.candidate_ranges(score, n * 3)
-        stage(f"Transkrip ({len(ranges)} bagian, bisa agak lama)")
-        segments = _segments(cfg, jd, wav, ranges)
+            ranges = highlights.candidate_ranges(score, int(n * cfg["transcribe"]["candidates_per_clip"]))
+        stage(f"Transkrip {len(ranges)} bagian")
+        segments = transcribe.transcribe_ranges(wav, ranges, cfg, jd / "transcript.json", stage)
         score = score + highlights.transcript_score(cfg, segments, T)
         np.save(jd / "score.npy", score)
 
@@ -84,35 +117,49 @@ def process_job(job_id: int, log=print) -> None:
         if not chosen:
             raise RuntimeError("Tidak ada momen yang cocok ditemukan.")
 
+        db.ex("DELETE FROM clips WHERE job_id=?", (job_id,))  # a retry starts clean
         for i, c in enumerate(chosen, 1):
-            stage(f"Render klip {i}/{len(chosen)}")
+            label = f"Klip {i}/{len(chosen)}"
             clip_id = db.add_clip(job_id, start=c["start"], end=c["end"], score=c["score"],
-                                  hook=c["hook"], transcript=c["transcript"])
-            out = render_one(cfg, jd, src, segments, clip_id, c["start"], c["end"], c["hook"])
-            db.update_clip(clip_id, path=str(out))
+                                  hook=c["hook"], transcript=c["transcript"], status="rendering")
+            cdir = jd / "clips" / str(clip_id)
+            cdir.mkdir(parents=True, exist_ok=True)
+            src, off = _clip_source(cfg, meta, jd, cdir, c["start"], c["end"], None,
+                                    lambda m: stage(f"{label}: {m}"))
+            stage(f"{label}: render 9:16 + subtitle")
+            out = render_one(cfg, src, off, segments, cdir, clip_id, c["start"], c["end"], c["hook"])
+            db.update_clip(clip_id, path=str(out), src_path=str(src), src_offset=off, status="new")
         db.update_job(job_id, status="done", stage="Selesai")
+    except proc.Cancelled:
+        db.ex("DELETE FROM clips WHERE job_id=? AND status='rendering'", (job_id,))
+        db.update_job(job_id, status="cancelled", stage="Dibatalkan")
     except Exception as e:  # noqa: BLE001
+        if proc.is_cancelled(job_id):
+            db.ex("DELETE FROM clips WHERE job_id=? AND status='rendering'", (job_id,))
+            db.update_job(job_id, status="cancelled", stage="Dibatalkan")
+            return
         traceback.print_exc()
         db.update_job(job_id, status="error", error=f"{type(e).__name__}: {e}")
 
 
 def rerender(clip_id: int, start: float, end: float, hook: str) -> None:
-    cfg = load()
     clip = db.get_clip(clip_id)
     job = db.get_job(clip["job_id"])
-    opts = json.loads(job["options"] or "{}")
-    if opts.get("layout"):
-        cfg["render"]["layout"] = opts["layout"]
+    cfg = _apply_options(load(), job)
     jd = job_dir(cfg, job["id"])
     meta = json.loads((jd / "meta.json").read_text(encoding="utf-8"))
+    start, end = max(0.0, start), min(end, meta["duration"] or end)
     wav = jd / "audio.wav"
-    # make sure the new range has a transcript (cached ranges are reused)
-    segments = _segments(cfg, jd, wav, [(max(0.0, start - 2), min(meta["duration"], end + 2))])
+    # make sure the new range has a transcript (already-transcribed ranges are reused)
+    segments = transcribe.transcribe_ranges(wav, [(max(0.0, start - 2), min(meta["duration"], end + 2))],
+                                            cfg, jd / "transcript.json")
+    cdir = jd / "clips" / str(clip_id)
+    src, off = _clip_source(cfg, meta, jd, cdir, start, end, clip, lambda m: None)
     words = transcribe.words_in(segments, start, end)
     transcript = " ".join(w["word"].strip() for w in words)
-    out = render_one(cfg, jd, Path(meta["path"]), segments, clip_id, start, end, hook)
+    out = render_one(cfg, src, off, segments, cdir, clip_id, start, end, hook)
     db.update_clip(clip_id, start=start, end=end, hook=hook, transcript=transcript,
-                   path=str(out), status="new")
+                   path=str(out), src_path=str(src), src_offset=off, status="new")
 
 
 class Worker:
@@ -121,6 +168,7 @@ class Worker:
     def __init__(self):
         self.q: queue.Queue = queue.Queue()
         self.t = threading.Thread(target=self._run, daemon=True)
+        self.current: int | None = None
 
     def start(self):
         for j in db.q("SELECT id FROM jobs WHERE status='queued' ORDER BY id"):
@@ -138,8 +186,18 @@ class Worker:
             kind, arg = self.q.get()
             try:
                 if kind == "job":
+                    job = db.get_job(arg)
+                    if not job or job["status"] != "queued":
+                        continue  # deleted or cancelled while waiting
+                    self.current = arg
                     process_job(arg)
                 else:
                     rerender(*arg)
-            except Exception:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
                 traceback.print_exc()
+                if kind == "rerender":
+                    db.update_clip(arg[0], status="new")
+                else:
+                    db.update_job(arg, status="error", error=f"{type(e).__name__}: {e}")
+            finally:
+                self.current = None

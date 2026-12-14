@@ -4,6 +4,7 @@
 [general]
 clips_per_video = 6
 max_download_height = 1080
+full_download_max_minutes = 30   # video lebih panjang dari ini: download audio dulu, video hanya bagian yang jadi klip
 
 [clip]
 min_seconds = 20
@@ -15,6 +16,7 @@ lead_in_seconds = 18    # berapa detik konteks sebelum momen puncak
 model = "auto"          # auto = large-v3 kalau ada GPU NVIDIA, small kalau CPU. Bisa: tiny, base, small, medium, large-v3
 language = ""           # "" = deteksi otomatis, atau "id" / "en"
 full_transcribe_max_minutes = 25   # video lebih panjang dari ini: hanya bagian kandidat yang ditranskrip
+candidates_per_clip = 2.5          # makin kecil makin cepat (di CPU), makin besar makin teliti
 
 [highlight]
 weight_heatmap = 3.0    # grafik "Most replayed" YouTube

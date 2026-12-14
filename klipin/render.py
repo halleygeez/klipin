@@ -1,9 +1,10 @@
 """Cut a clip, convert it to 9:16 (1080x1920) and burn in subtitles with ffmpeg."""
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
+
+from .proc import run
 
 
 def _fonts_dir(cfg: dict) -> str:
@@ -60,13 +61,12 @@ def render_clip(src: Path, start: float, end: float, ass_file: Path, out: Path, 
         "-movflags", "+faststart", out.name,
     ]
     # run inside the clip folder so the .ass path needs no escaping (Windows-safe)
-    subprocess.run(cmd, cwd=out.parent, check=True)
+    run(cmd, cwd=out.parent)
     return out
 
 
 def thumbnail(video: Path, at: float = 1.0) -> Path:
     jpg = video.with_suffix(".jpg")
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at}", "-i", video.name,
-                    "-frames:v", "1", "-q:v", "4", "-vf", "scale=360:-2", jpg.name],
-                   cwd=video.parent, check=True)
+    run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at}", "-i", video.name,
+         "-frames:v", "1", "-q:v", "4", "-vf", "scale=360:-2", jpg.name], cwd=video.parent)
     return jpg

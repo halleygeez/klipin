@@ -22,7 +22,7 @@
   a { color:var(--acc); }
   .muted { color:var(--muted); } .err { color:var(--bad); white-space:pre-wrap; }
   .pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:12px; background:var(--line); }
-  .pill.done,.pill.approved { background:var(--ok); color:#000; } .pill.error,.pill.rejected { background:var(--bad); color:#000; }
+  .pill.done,.pill.approved { background:var(--ok); color:#000; } .pill.error,.pill.rejected,.pill.cancelled { background:var(--bad); color:#000; }
   .pill.running,.pill.rendering { background:var(--acc); color:#000; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)); gap:18px; }
   video { width:100%; aspect-ratio:9/16; background:#000; border-radius:8px; }
@@ -31,7 +31,11 @@
 </style>
 </head>
 <body>
-<header><a href="/">Klipin</a><span class="tag">tool clipping lokal: link masuk, klip 9:16 bersubtitle keluar</span></header>
+<header><a href="/">Klipin</a><span class="tag">tool clipping lokal: link masuk, klip 9:16 bersubtitle keluar</span>
+  <span style="flex:1"></span>
+  <a class="tag" href="/update" style="font-size:13px;font-weight:400;color:var(--muted)">versi {{ version }} · cek update</a>
+  <form method="post" action="/shutdown" onsubmit="return confirm('Matikan Klipin? Proses yang sedang jalan akan berhenti.')" style="margin:0"><button class="ghost">Stop Klipin</button></form>
+</header>
 <main>{% block body %}{% endblock %}</main>
 </body>
 </html>

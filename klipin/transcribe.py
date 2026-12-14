@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 import wave
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def _get_model(cfg: dict):
 
 
 def transcribe_ranges(wav_path: Path, ranges: list[tuple[float, float]], cfg: dict,
-                      cache: Path) -> list[dict]:
+                      cache: Path, report=None) -> list[dict]:
     """Transcribe only the given (start, end) ranges in seconds.
 
     Returns a list of segments: {start, end, text, words: [{start, end, word}]}
@@ -58,13 +59,19 @@ def transcribe_ranges(wav_path: Path, ranges: list[tuple[float, float]], cfg: di
     audio = load_wav(wav_path)
     sr = 16000
     lang = cfg["transcribe"]["language"] or None
-    changed = False
-    for a, b in ranges:
-        key = f"{a:.1f}-{b:.1f}"
-        covered = any(float(k.split("-")[0]) <= a and b <= float(k.split("-")[1]) for k in done)
-        if covered:
-            continue
+    def is_covered(a, b):
+        return any(float(k.split("-")[0]) <= a and b <= float(k.split("-")[1]) for k in done)
+
+    todo = [(a, b) for a, b in ranges if not is_covered(a, b)]
+    total = sum(b - a for a, b in todo) or 1.0
+    processed, t0 = 0.0, None
+    say = report or (lambda m: None)
+    for i, (a, b) in enumerate(todo, 1):
+        if _model is None:
+            say("Siapkan model Whisper (pertama kali download ±500 MB, sekali saja)")
         model = _get_model(cfg)
+        if t0 is None:
+            t0 = time.time()
         chunk = audio[int(a * sr): int(b * sr)].astype(np.float32) / 32768.0
         segs, _info = model.transcribe(chunk, language=lang, word_timestamps=True,
                                        vad_filter=True, beam_size=5)
@@ -74,8 +81,13 @@ def transcribe_ranges(wav_path: Path, ranges: list[tuple[float, float]], cfg: di
                      for w in (s.words or [])]
             out.append({"start": round(s.start + a, 2), "end": round(s.end + a, 2),
                         "text": s.text.strip(), "words": words})
-        done[key] = out
-        changed = True
+            pct = (processed + s.end) / total
+            elapsed = time.time() - t0
+            eta = elapsed / pct * (1 - pct) if pct > 0.02 else None
+            say(f"Transkrip bagian {i}/{len(todo)} · {pct * 100:.0f}%"
+                + (f" · sisa ±{int(eta // 60)}m{int(eta % 60):02d}d" if eta else ""))
+        processed += b - a
+        done[f"{a:.1f}-{b:.1f}"] = out
         cache.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
     segments = [s for k in done for s in done[k]]
     segments.sort(key=lambda s: s["start"])

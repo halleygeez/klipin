@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h2 style="margin-top:0">Update Klipin</h2>
+  <p>Versi kamu: <b>{{ local }}</b>{% if remote %} · versi terbaru: <b>{{ remote }}</b>{% endif %}</p>
+  {% if err %}<p class="err">{{ err }}</p>
+  {% elif avail %}
+    <p>Ada versi baru. Klik tombol di bawah, Klipin akan download, pasang, lalu mulai ulang sendiri. Klip dan pengaturan kamu tidak hilang.</p>
+    <form method="post" action="/update"><button>Update sekarang</button></form>
+  {% else %}<p>Kamu sudah pakai versi terbaru.</p>{% endif %}
+  <p><a href="/">Kembali ke dashboard</a></p>
+</div>
+{% endblock %}

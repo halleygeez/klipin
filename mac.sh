@@ -6,11 +6,22 @@
 set -e
 cd "$(dirname "$0")"
 ROOT="$(pwd)"
-BIN="$ROOT/tools/bin"
+# Semua file milik kamu (pengaturan, klip, program pendukung) disimpan di ~/Klipin,
+# jadi folder aplikasi ini boleh diganti versi baru kapan saja tanpa kehilangan apa pun.
+export KLIPIN_HOME="$HOME/Klipin"
+BIN="$KLIPIN_HOME/tools/bin"
+VENV="$KLIPIN_HOME/venv"
 mkdir -p "$BIN"
 export PATH="$BIN:$PATH"
-export UV_PYTHON_INSTALL_DIR="$ROOT/tools/python"
+export UV_PYTHON_INSTALL_DIR="$KLIPIN_HOME/tools/python"
 TMP="$(mktemp -d)"
+
+# Sudah jalan? Cukup buka dashboard-nya.
+if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:8000/"; then
+  echo "Klipin sudah jalan. Membuka dashboard..."
+  open "http://127.0.0.1:8000"
+  exit 0
+fi
 
 MACOS="$(sw_vers -productVersion)"
 ARCH="$(uname -m)"
@@ -64,18 +75,25 @@ if [ ! -x "$BIN/deno" ]; then
 fi
 
 # 4. Python 3.12 + library
-if [ ! -x ".venv/bin/python" ]; then
+if [ ! -x "$VENV/bin/python" ]; then
   step "Siapkan Python 3.12"
-  uv venv --python 3.12 .venv
+  uv venv --python 3.12 "$VENV"
 fi
-step "Install / cek library Python (pertama kali agak lama)"
-uv pip install --python .venv/bin/python -q -r requirements.txt
+step "Cek library Python (pertama kali agak lama)"
+uv pip install --python "$VENV/bin/python" -q -r requirements.txt
 
-# 5. Config
-if [ ! -f config.toml ]; then
-  cp config.example.toml config.toml
-  echo "   config.toml dibuat dari contoh."
+# 5. Config + pindahkan data dari versi lama (kalau ada)
+[ -f config.toml ] && [ ! -f "$KLIPIN_HOME/config.toml" ] && mv config.toml "$KLIPIN_HOME/config.toml"
+[ -d data ] && [ ! -d "$KLIPIN_HOME/data" ] && mv data "$KLIPIN_HOME/data"
+if [ ! -f "$KLIPIN_HOME/config.toml" ]; then
+  cp config.example.toml "$KLIPIN_HOME/config.toml"
+  echo "   Pengaturan dibuat: ~/Klipin/config.toml"
 fi
+
+# 6. Ikon Klipin di Desktop (klik dua kali untuk membuka Klipin)
+SHORTCUT="$HOME/Desktop/Klipin.command"
+printf '#!/bin/bash\nbash "%s/mac.sh"\n' "$ROOT" > "$SHORTCUT"
+chmod +x "$SHORTCUT"
 
 if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q " ass "; then
   echo "PERINGATAN: ffmpeg ini tidak punya libass, subtitle tidak bisa dibakar ke video."
@@ -83,7 +101,11 @@ fi
 rm -rf "$TMP"
 
 echo
-echo "== Siap! Dashboard terbuka di browser: http://127.0.0.1:8000 =="
-echo "== Untuk berhenti: tekan Control + C di jendela ini =="
+echo "=================================================================="
+echo " Klipin siap! Dashboard terbuka di browser: http://127.0.0.1:8000"
+echo " Biarkan jendela ini terbuka (boleh di-minimize)."
+echo " Untuk mematikan: klik tombol 'Stop Klipin' di dashboard."
+echo " Lain kali: klik dua kali ikon 'Klipin' di Desktop."
+echo "=================================================================="
 ( sleep 4; open "http://127.0.0.1:8000" ) &
-exec .venv/bin/python -m klipin web
+exec "$VENV/bin/python" -m klipin web

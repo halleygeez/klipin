@@ -1,13 +1,15 @@
 """Web dashboard: paste a link, watch progress, review and download clips."""
 from __future__ import annotations
 
+import os
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import db
+from . import db, proc, updater
 from .config import load
 from .pipeline import Worker
 from .transcribe import has_cuda
@@ -20,6 +22,58 @@ worker.start()
 
 app = FastAPI(title="Klipin")
 templates = Jinja2Templates(directory=str(HERE / "templates"))
+templates.env.globals["version"] = updater.local_version()
+
+
+def _later(fn, delay: float = 0.8):
+    threading.Timer(delay, fn).start()
+
+
+def _message(request: Request, title: str, body: str, back: bool = True):
+    return templates.TemplateResponse(request, "message.html", {"title": title, "body": body, "back": back})
+
+
+@app.post("/shutdown")
+def shutdown(request: Request):
+    def stop():
+        proc.kill_all()
+        os._exit(0)
+    _later(stop)
+    return _message(request, "Klipin sudah berhenti",
+                    "Jendela ini boleh ditutup. Untuk membuka lagi, klik dua kali ikon <b>Klipin</b> di Desktop.",
+                    back=False)
+
+
+@app.post("/job/{job_id}/cancel")
+def cancel_job(job_id: int):
+    job = db.get_job(job_id)
+    if job and job["status"] == "queued":
+        db.update_job(job_id, status="cancelled", stage="Dibatalkan")
+    elif job and job["status"] == "running":
+        db.update_job(job_id, stage="Membatalkan...")
+        proc.request_cancel(job_id)
+    return RedirectResponse(f"/job/{job_id}", status_code=303)
+
+
+@app.get("/update")
+def update_page(request: Request):
+    avail, remote, err = updater.update_available()
+    return templates.TemplateResponse(request, "update.html", {
+        "local": updater.local_version(), "remote": remote, "avail": avail, "err": err,
+    })
+
+
+@app.post("/update")
+def do_update(request: Request):
+    if worker.current is not None:
+        return _message(request, "Tunggu dulu", "Masih ada video yang sedang diproses. Update setelah selesai, atau batalkan dulu.")
+    try:
+        updater.apply_update()
+    except Exception as e:  # noqa: BLE001
+        return _message(request, "Update gagal", f"{type(e).__name__}: {e}")
+    _later(updater.restart, 1.0)
+    return HTMLResponse("""<meta http-equiv="refresh" content="6;url=/"><body style="font:16px system-ui;background:#0f1115;color:#e8eaf0;padding:40px">
+      <h2>Update terpasang</h2><p>Klipin sedang dimulai ulang, halaman ini kembali sendiri dalam beberapa detik...</p></body>""")
 
 
 @app.get("/")
@@ -47,7 +101,22 @@ def job_page(request: Request, job_id: int):
         raise HTTPException(404)
     clips = db.q("SELECT * FROM clips WHERE job_id=? ORDER BY score DESC", (job_id,))
     busy = job["status"] in ("queued", "running") or any(c["status"] == "rendering" for c in clips)
-    return templates.TemplateResponse(request, "job.html", {"job": job, "clips": clips, "busy": busy})
+    ahead = 0
+    if job["status"] == "queued":
+        ahead = db.q("SELECT COUNT(*) n FROM jobs WHERE status IN ('queued','running') AND id<?",
+                     (job_id,))[0]["n"]
+    return templates.TemplateResponse(request, "job.html", {
+        "job": job, "clips": clips, "busy": busy, "ahead": ahead, "hours": (job.get("duration") or 0) / 3600,
+    })
+
+
+@app.post("/job/{job_id}/delete")
+def delete_job(job_id: int):
+    job = db.get_job(job_id)
+    if job and job["status"] != "running":
+        db.ex("DELETE FROM clips WHERE job_id=?", (job_id,))
+        db.ex("DELETE FROM jobs WHERE id=?", (job_id,))
+    return RedirectResponse("/", status_code=303)
 
 
 @app.post("/job/{job_id}/retry")

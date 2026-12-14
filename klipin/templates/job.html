@@ -4,7 +4,25 @@
 <div class="card">
   <h2 style="margin-top:0">{{ job.title or job.source }}</h2>
   <p class="muted">{{ job.uploader }} · <a href="{{ job.source }}" target="_blank">{{ job.source }}</a></p>
-  <p><span class="pill {{ job.status }}">{{ job.status }}</span> {{ job.stage }}</p>
+  <p><span class="pill {{ job.status }}">{{ job.status }}</span> <b>{{ job.stage }}</b>
+    {% if job.status == "queued" %}<span class="muted">· menunggu {{ ahead }} proses lain selesai dulu</span>{% endif %}</p>
+  {% if job.duration %}
+  <p class="muted">Durasi video: {{ "%d:%02d"|format(job.duration // 3600, (job.duration % 3600) // 60) }} jam
+    {% if job.mode == "sections" %}· <b>mode video panjang</b>: hanya audio yang didownload penuh, video hanya bagian yang jadi klip{% endif %}</p>
+  {% endif %}
+  {% if hours >= 2 and job.status in ("queued", "running") %}
+  <p class="muted">Video ini panjang ({{ "%.1f"|format(hours) }} jam). Di laptop tanpa GPU, prosesnya bisa 20 sampai 60 menit.
+    Halaman ini update sendiri tiap 5 detik, klip muncul satu per satu begitu jadi.</p>
+  {% endif %}
+  {% if job.status in ("queued", "running") %}
+  <form method="post" action="/job/{{ job.id }}/cancel" onsubmit="return confirm('Batalkan proses ini?')"><button class="bad">Batalkan proses</button></form>
+  {% endif %}
+  {% if job.status == "cancelled" %}
+  <form method="post" action="/job/{{ job.id }}/retry"><button>Jalankan lagi</button></form>
+  {% endif %}
+  {% if job.status != "running" %}
+  <form method="post" action="/job/{{ job.id }}/delete" onsubmit="return confirm('Hapus proses ini dari daftar?')"><button class="ghost">Hapus dari daftar</button></form>
+  {% endif %}
   {% if job.error %}
     <p class="err">{{ job.error }}</p>
     <form method="post" action="/job/{{ job.id }}/retry"><button>Coba lagi</button></form>

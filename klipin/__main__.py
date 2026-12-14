@@ -14,6 +14,7 @@ def main() -> None:
     w = sub.add_parser("web", help="start the web dashboard")
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
+    w.add_argument("--no-browser", action="store_true", help="(reserved) do not open a browser")
     r = sub.add_parser("run", help="process one video from the terminal")
     r.add_argument("source")
     r.add_argument("--clips", type=int, default=0)
