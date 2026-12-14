@@ -59,7 +59,9 @@ def _source_url(entry: str, n: int) -> str:
         return base if base.endswith(("/videos", "/streams")) else base + "/videos"
     if e.startswith("@"):
         return f"https://www.youtube.com/{e}/videos"
-    return f"ytsearchdate{n}:{e}"
+    from urllib.parse import quote_plus
+    # YouTube search, filtered to videos uploaded this week (sp=EgQIAxAB)
+    return f"https://www.youtube.com/results?search_query={quote_plus(e)}&sp=EgQIAxAB"
 
 
 def _list(url: str, n: int) -> list[dict]:
@@ -99,7 +101,12 @@ def run_once(log=print) -> str:
         if not entry.strip():
             continue
         try:
-            items = _list(_source_url(entry, 15), 15)
+            try:
+                items = _list(_source_url(entry, 15), 15)
+            except Exception:  # noqa: BLE001
+                if entry.strip().startswith(("http", "@")):
+                    raise
+                items = _list(f"ytsearch15:{entry.strip()}", 15)  # plain search as a fallback
         except Exception as e:  # noqa: BLE001
             log(f"[autopilot] gagal cari '{entry}': {e}")
             errors.append(f"gagal cari '{entry}': {str(e)[:200]}")
