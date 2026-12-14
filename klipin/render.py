@@ -2,7 +2,15 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
+
+
+def _fonts_dir(cfg: dict) -> str:
+    d = cfg["captions"].get("fonts_dir", "")
+    if not d and sys.platform == "darwin" and Path("/System/Library/Fonts/Supplemental").exists():
+        d = "/System/Library/Fonts/Supplemental"  # Arial Black, Impact, etc. on macOS
+    return d
 
 
 def _video_filter(cfg: dict) -> str:
@@ -34,7 +42,9 @@ def _video_filter(cfg: dict) -> str:
 
 def render_clip(src: Path, start: float, end: float, ass_file: Path, out: Path, cfg: dict) -> Path:
     r = cfg["render"]
-    vf = _video_filter(cfg) + f";[base]fps={r['fps']},ass={ass_file.name}[v]"
+    fd = _fonts_dir(cfg)
+    ass = f"ass={ass_file.name}" + (f":fontsdir='{fd}'" if fd else "")
+    vf = _video_filter(cfg) + f";[base]fps={r['fps']},{ass}[v]"
     enc = r["encoder"]
     vcodec = ["-c:v", enc]
     if enc == "libx264":

@@ -32,15 +32,24 @@ if [ ! -x "$BIN/uv" ]; then
   chmod +x "$BIN/uv"
 fi
 
-# 2. ffmpeg + ffprobe (build statis dari evermeet.cx, sudah termasuk libass untuk subtitle)
+# 2. ffmpeg + ffprobe (build statis, sudah termasuk libass untuk subtitle)
+get_ff() {  # $1 = ffmpeg | ffprobe
+  [ -x "$BIN/$1" ] && return 0
+  if [ "$ARCH" = "arm64" ]; then A="arm64"; else A="x64"; fi
+  if curl -fL# "https://github.com/eugeneware/ffmpeg-static/releases/latest/download/$1-darwin-$A.gz" -o "$TMP/$1.gz"; then
+    gunzip -f "$TMP/$1.gz" && mv "$TMP/$1" "$BIN/$1"
+  else
+    echo "   Sumber pertama gagal, coba sumber cadangan..."
+    if [ "$1" = "ffmpeg" ]; then U="https://evermeet.cx/ffmpeg/getrelease/zip"; else U="https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip"; fi
+    curl -fL# "$U" -o "$TMP/$1.zip" && unzip -o -q "$TMP/$1.zip" -d "$BIN"
+  fi
+  chmod +x "$BIN/$1"
+  xattr -d com.apple.quarantine "$BIN/$1" 2>/dev/null || true
+}
 if [ ! -x "$BIN/ffmpeg" ] || [ ! -x "$BIN/ffprobe" ]; then
-  step "Download ffmpeg"
-  curl -fL# "https://evermeet.cx/ffmpeg/getrelease/zip" -o "$TMP/ffmpeg.zip"
-  curl -fL# "https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip" -o "$TMP/ffprobe.zip"
-  unzip -o -q "$TMP/ffmpeg.zip" -d "$BIN"
-  unzip -o -q "$TMP/ffprobe.zip" -d "$BIN"
-  chmod +x "$BIN/ffmpeg" "$BIN/ffprobe"
-  xattr -d com.apple.quarantine "$BIN/ffmpeg" "$BIN/ffprobe" 2>/dev/null || true
+  step "Download ffmpeg (sekitar 50 MB)"
+  get_ff ffmpeg
+  get_ff ffprobe
 fi
 
 # 3. Deno (dipakai yt-dlp untuk download dari YouTube). Kalau gagal, Klipin tetap jalan.

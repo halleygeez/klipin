@@ -44,6 +44,7 @@ outline = 7
 margin_bottom = 560
 hook_font_size = 62
 hook_seconds = 0        # 0 = hook tampil sepanjang klip
+fonts_dir = ""          # folder font tambahan. Kosong = otomatis (di Mac: /System/Library/Fonts/Supplemental)
 
 # Daftar kreator yang punya campaign clipping / sudah memberi izin.
 # Video dari channel di luar daftar ini tetap diproses, tapi diberi peringatan.
