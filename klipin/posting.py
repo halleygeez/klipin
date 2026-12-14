@@ -35,7 +35,11 @@ def hashtags(job: dict, platform: str) -> list[str]:
 
 
 def make_title(clip: dict, job: dict) -> str:
+    if clip.get("title"):
+        return clip["title"][:90]
     base = (clip.get("hook") or job.get("title") or "Momen seru").strip().rstrip(".")
+    if job.get("uploader") and job["uploader"].split()[0].lower() not in base.lower():
+        base = f"{base} - Momen {job['uploader']}"
     base = base[0].upper() + base[1:] if base else base
     return base[:90]
 

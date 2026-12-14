@@ -77,7 +77,8 @@ def transcribe_ranges(wav_path: Path, ranges: list[tuple[float, float]], cfg: di
                                        vad_filter=True, beam_size=5)
         out = []
         for s in segs:
-            words = [{"start": round(w.start + a, 2), "end": round(w.end + a, 2), "word": w.word}
+            words = [{"start": round(w.start + a, 2), "end": round(w.end + a, 2), "word": w.word,
+                      "p": round(float(getattr(w, "probability", 1.0)), 2)}
                      for w in (s.words or [])]
             out.append({"start": round(s.start + a, 2), "end": round(s.end + a, 2),
                         "text": s.text.strip(), "words": words})

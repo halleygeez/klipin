@@ -52,6 +52,8 @@
     <form method="post" action="/clip/{{ c.id }}/edit">
       <label class="muted">Hook (teks atas)</label>
       <textarea name="hook" rows="2" style="width:100%">{{ c.hook }}</textarea>
+      <label class="muted">Judul untuk upload</label>
+      <input name="title" value="{{ c.title or '' }}" style="width:100%" placeholder="otomatis">
       <div class="row" style="margin:6px 0">
         <label class="muted">Mulai <input name="start" type="number" step="0.1" value="{{ c.start }}" style="width:95px"></label>
         <label class="muted">Selesai <input name="end" type="number" step="0.1" value="{{ c.end }}" style="width:95px"></label>

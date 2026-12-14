@@ -77,6 +77,14 @@ Setiap detik video diberi skor dari:
 
 Video panjang (stream 3 jam) tidak ditranskrip semua: Klipin cari kandidat dulu dari audio + heatmap, lalu hanya bagian itu yang ditranskrip. Jauh lebih cepat di CPU.
 
+## AI lokal (opsional, gratis): hook dan pemilihan momen lebih pintar
+Tanpa AI, hook dibuat dari template (contoh: "WINDAH NABRAK", "WINDAH KAGET PARAH").
+Dengan **Ollama** (AI yang jalan di komputer sendiri, gratis, tanpa internet), setiap kandidat momen dinilai
+"seberapa viral" dan hook-nya ditulis seperti judul Shorts yang ramai.
+1. Download Ollama dari https://ollama.com/download dan pasang seperti aplikasi biasa, lalu buka.
+2. Di Terminal jalankan sekali: `ollama pull qwen2.5:3b` (±2 GB).
+3. Selesai. Dashboard akan menulis "AI lokal: aktif".
+
 ## Campaign dan hak cipta
 Isi `[[campaigns]]` di `config.toml` dengan kreator yang punya campaign clipping (Content Rewards, Clipster, dll.) atau yang sudah memberi izin. Video dari channel lain tetap diproses tapi diberi peringatan, karena upload ulang tanpa izin rawan Content ID, klaim, dan tidak bisa dimonetisasi (kebijakan *reused content* YouTube). Batas durasi per campaign (`min_seconds`, `max_seconds`) otomatis dipakai.
 

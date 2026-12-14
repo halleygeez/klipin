@@ -58,7 +58,7 @@ def init(data_dir: Path) -> None:
     _conn.executescript(SCHEMA)
     have = {r[1] for r in _conn.execute("PRAGMA table_info(clips)")}
     for col, typ in (("src_path", "TEXT DEFAULT ''"), ("src_offset", "REAL DEFAULT 0"),
-                     ("posted", "TEXT DEFAULT ''")):
+                     ("posted", "TEXT DEFAULT ''"), ("title", "TEXT DEFAULT ''")):
         if col not in have:
             _conn.execute(f"ALTER TABLE clips ADD COLUMN {col} {typ}")
     have = {r[1] for r in _conn.execute("PRAGMA table_info(jobs)")}

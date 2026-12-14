@@ -7,10 +7,11 @@ max_download_height = 1080
 full_download_max_minutes = 30   # video lebih panjang dari ini: download audio dulu, video hanya bagian yang jadi klip
 
 [clip]
-min_seconds = 20
-max_seconds = 59        # di bawah 60 detik supaya masuk YouTube Shorts
-target_seconds = 40
-lead_in_seconds = 18    # berapa detik konteks sebelum momen puncak
+min_seconds = 15
+max_seconds = 45
+target_seconds = 28
+lead_in_seconds = 14    # build-up sebelum momen puncak
+tail_seconds = 6        # reaksi setelah momen puncak, lalu klip selesai
 
 [transcribe]
 model = "auto"          # auto = large-v3 kalau ada GPU NVIDIA, small kalau CPU. Bisa: tiny, base, small, medium, large-v3
@@ -20,10 +21,15 @@ candidates_per_clip = 2.5          # makin kecil makin cepat (di CPU), makin bes
 
 [highlight]
 weight_heatmap = 3.0    # grafik "Most replayed" YouTube
-weight_loudness = 1.5   # teriakan / ketawa / ledakan
+weight_loudness = 1.0
+weight_reaction = 2.5   # lonjakan dari tenang ke keras: teriak, ketawa, nabrak
 weight_keywords = 1.0
 weight_speech = 0.5
 # keywords = ["anjir", "gila", "no way", ...]   # isi sendiri kalau mau ganti daftar default
+
+[ai]
+enabled = true          # pakai Ollama (AI lokal gratis) kalau terpasang, untuk menilai momen dan menulis hook
+model = ""              # kosong = otomatis (utamakan qwen2.5)
 
 [render]
 layout = "blur"         # blur | crop | split
@@ -37,14 +43,14 @@ loudnorm = true
 
 [captions]
 font = "Arial Black"    # font harus terinstall di PC. Contoh lain: "Montserrat ExtraBold", "Impact"
-size = 86
+size = 76
 uppercase = true
-words_per_line = 3
+words_per_line = 2
 color = "#FFFFFF"
 highlight_color = "#FFE600"
 outline = 7
-margin_bottom = 560
-hook_font_size = 62
+margin_bottom = 700
+hook_font_size = 70
 hook_seconds = 0        # 0 = hook tampil sepanjang klip
 fonts_dir = ""          # folder font tambahan. Kosong = otomatis (di Mac: /System/Library/Fonts/Supplemental)
 

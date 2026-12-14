@@ -17,6 +17,7 @@
     Whisper jalan di: <b>{{ "GPU NVIDIA" if cuda else "CPU (lebih lambat, model kecil)" }}</b>.
     Video di atas {{ cfg.general.full_download_max_minutes }} menit otomatis pakai <b>mode video panjang</b>
     (audio dulu, video hanya bagian yang jadi klip), cocok untuk VOD stream berjam-jam.
+    AI lokal untuk hook & pilih momen: {% if ai_model %}<b>aktif ({{ ai_model }})</b>{% else %}<b>belum terpasang</b> (pakai template; opsional, lihat README bagian "AI lokal"){% endif %}.
     Campaign terdaftar: {{ cfg.campaigns|length }} (atur di <code>config.toml</code>).
   </p>
 </div>

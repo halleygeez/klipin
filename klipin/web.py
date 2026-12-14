@@ -9,7 +9,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import autopilot, db, posting, proc, updater
+from . import autopilot, db, hooks, posting, proc, updater
 from .config import load
 from .pipeline import Worker
 from .transcribe import has_cuda
@@ -85,6 +85,7 @@ def index(request: Request):
     running = any(j["status"] in ("queued", "running") for j in jobs)
     return templates.TemplateResponse(request, "index.html", {
         "jobs": jobs, "running": running, "cuda": has_cuda(), "cfg": load(),
+        "ai_model": hooks.ollama_model(load()),
     })
 
 
@@ -137,11 +138,12 @@ def set_status(clip_id: int, status: str = Form(...)):
 
 
 @app.post("/clip/{clip_id}/edit")
-def edit_clip(clip_id: int, start: float = Form(...), end: float = Form(...), hook: str = Form("")):
+def edit_clip(clip_id: int, start: float = Form(...), end: float = Form(...), hook: str = Form(""),
+              title: str = Form("")):
     clip = db.get_clip(clip_id)
     if not clip or end <= start:
         raise HTTPException(400)
-    db.update_clip(clip_id, status="rendering")
+    db.update_clip(clip_id, status="rendering", title=title.strip())
     worker.submit_rerender(clip_id, start, end, hook)
     return RedirectResponse(f"/job/{clip['job_id']}#clip{clip_id}", status_code=303)
 

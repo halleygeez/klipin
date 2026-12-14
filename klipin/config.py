@@ -22,10 +22,15 @@ DEFAULTS: dict = {
         "full_download_max_minutes": 30,
     },
     "clip": {
-        "min_seconds": 20,
-        "max_seconds": 59,
-        "target_seconds": 40,
-        "lead_in_seconds": 18,  # how much context before the peak moment
+        "min_seconds": 15,
+        "max_seconds": 45,
+        "target_seconds": 28,
+        "lead_in_seconds": 14,  # build-up before the peak moment
+        "tail_seconds": 6,  # reaction/payoff after the peak, then the clip ends
+    },
+    "ai": {
+        "enabled": True,  # use Ollama (free local AI) if it is running on this computer
+        "model": "",  # "" = pick automatically (prefers qwen2.5)
     },
     "transcribe": {
         "model": "auto",  # auto = large-v3 on NVIDIA GPU, small on CPU
@@ -35,7 +40,8 @@ DEFAULTS: dict = {
     },
     "highlight": {
         "weight_heatmap": 3.0,
-        "weight_loudness": 1.5,
+        "weight_loudness": 1.0,
+        "weight_reaction": 2.5,  # sudden jump from calm to loud (scream, laugh, crash)
         "weight_keywords": 1.0,
         "weight_speech": 0.5,
         "keywords": [
@@ -57,14 +63,16 @@ DEFAULTS: dict = {
     },
     "captions": {
         "font": "Arial Black",
-        "size": 86,
+        "size": 76,
         "uppercase": True,
-        "words_per_line": 3,
+        "words_per_line": 2,
+        "min_word_confidence": 0.35,  # hide words Whisper is unsure about (usually noise)
+        "hook_max_words": 6,
         "color": "#FFFFFF",
         "highlight_color": "#FFE600",
         "outline": 7,
-        "margin_bottom": 560,
-        "hook_font_size": 62,
+        "margin_bottom": 700,
+        "hook_font_size": 70,
         "hook_seconds": 0,  # 0 = show hook for the whole clip
     },
     "campaigns": [],
@@ -81,11 +89,29 @@ def _merge(base: dict, override: dict) -> dict:
     return out
 
 
+# Values that older versions wrote into config.toml. If a user's file still has exactly
+# these, they were never changed by the user, so the newer defaults are used instead.
+_OLD_EXAMPLE = {
+    "clip": {"min_seconds": 20, "max_seconds": 59, "target_seconds": 40, "lead_in_seconds": 18},
+    "highlight": {"weight_loudness": 1.5},
+    "captions": {"size": 86, "words_per_line": 3, "margin_bottom": 560, "hook_font_size": 62},
+}
+
+
+def _drop_old_defaults(user: dict) -> dict:
+    for sec, vals in _OLD_EXAMPLE.items():
+        if isinstance(user.get(sec), dict):
+            for k, v in vals.items():
+                if user[sec].get(k) == v:
+                    del user[sec][k]
+    return user
+
+
 def load() -> dict:
     cfg = DEFAULTS
     if CONFIG_PATH.exists():
         with open(CONFIG_PATH, "rb") as f:
-            cfg = _merge(DEFAULTS, tomllib.load(f))
+            cfg = _merge(DEFAULTS, _drop_old_defaults(tomllib.load(f)))
     else:
         cfg = deepcopy(DEFAULTS)
     data_dir = Path(cfg["general"]["data_dir"])

@@ -3,6 +3,7 @@ big bold words, 2-3 words at a time, the spoken word highlighted, a small pop
 animation, plus a hook title box at the top."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 
@@ -22,6 +23,23 @@ def _ts(t: float) -> str:
 
 def _esc(text: str) -> str:
     return text.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
+
+
+FILLERS = {"eh", "ee", "eee", "em", "emm", "hmm", "hm", "uh", "um", "umm", "ah", "eh,", "anu", "uhm"}
+
+
+def clean_words(words: list[dict], min_conf: float) -> list[dict]:
+    """Drop filler sounds and words Whisper is unsure about, so only meaningful text shows."""
+    out = []
+    for w in words:
+        t = w["word"].strip()
+        bare = re.sub(r"[^\w]", "", t.lower())
+        if not bare or bare in FILLERS:
+            continue
+        if w.get("p", 1.0) < min_conf:
+            continue
+        out.append(w)
+    return out
 
 
 def group_words(words: list[dict], per_line: int) -> list[list[dict]]:
@@ -63,8 +81,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if hook:
         hook_end = dur if not c["hook_seconds"] else min(dur, c["hook_seconds"])
         text = hook.upper() if c["uppercase"] else hook
+        words_h = text.split()
+        if len(words_h) > c.get("hook_max_words", 6):
+            text = " ".join(words_h[:c.get("hook_max_words", 6)])
         lines.append(f"Dialogue: 1,{_ts(0)},{_ts(hook_end)},Hook,,0,0,0,,{_esc(text)}")
 
+    words = clean_words(words, c.get("min_word_confidence", 0.35))
     rel = [{"start": w["start"] - clip_start, "end": w["end"] - clip_start,
             "word": w["word"].strip()} for w in words if w["word"].strip()]
     for g in group_words(rel, int(c["words_per_line"])):

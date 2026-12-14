@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import db, highlights, proc, render, source, transcribe
+from . import db, highlights, hooks, proc, render, source, transcribe
 from .captions import build_ass
 from .config import load, match_campaign
 
@@ -57,6 +57,28 @@ def render_one(cfg: dict, src: Path, offset: float, segments: list[dict], cdir: 
     out = render.render_clip(src, start - offset, end - offset, ass, cdir / f"clip_{clip_id}.mp4", cfg)
     render.thumbnail(out)
     return out
+
+
+def _judge(cfg: dict, chosen: list[dict], meta: dict, n: int, stage) -> list[dict]:
+    """Rank candidate moments and write hooks: with local AI if available, else templates."""
+    model = hooks.ollama_model(cfg) if cfg.get("ai", {}).get("enabled", True) else None
+    top = max(c["score"] for c in chosen) or 1.0
+    for i, c in enumerate(chosen, 1):
+        c["hook"] = hooks.template_hook(c["transcript"], meta["uploader"])
+        c["title"] = ""
+        c["final"] = c["score"] / top * 10
+        if model:
+            stage(f"AI lokal menilai momen {i}/{len(chosen)}")
+            r = hooks.ai_judge(cfg, model, meta["uploader"], meta["title"], c["transcript"])
+            if r:
+                c["final"] = 0.4 * c["final"] + 0.6 * r["score"] * 1.0
+                c["hook"] = r["hook"] or c["hook"]
+                c["title"] = r["title"]
+    chosen.sort(key=lambda c: -c["final"])
+    best = chosen[:n]
+    for c in best:
+        c["score"] = round(c["final"], 2)
+    return best
 
 
 def process_job(job_id: int, log=print) -> None:
@@ -117,15 +139,17 @@ def process_job(job_id: int, log=print) -> None:
         np.save(jd / "score.npy", score)
 
         stage("Pilih momen terbaik")
-        chosen = highlights.choose_clips(cfg, score, segments, meta["duration"])
+        chosen = highlights.choose_clips(cfg, score, segments, meta["duration"], n=n * 2)
         if not chosen:
             raise RuntimeError("Tidak ada momen yang cocok ditemukan.")
+        chosen = _judge(cfg, chosen, meta, n, stage)
 
         db.ex("DELETE FROM clips WHERE job_id=?", (job_id,))  # a retry starts clean
         for i, c in enumerate(chosen, 1):
             label = f"Klip {i}/{len(chosen)}"
             clip_id = db.add_clip(job_id, start=c["start"], end=c["end"], score=c["score"],
-                                  hook=c["hook"], transcript=c["transcript"], status="rendering")
+                                  hook=c["hook"], title=c.get("title", ""), transcript=c["transcript"],
+                                  status="rendering")
             cdir = jd / "clips" / str(clip_id)
             cdir.mkdir(parents=True, exist_ok=True)
             src, off = _clip_source(cfg, meta, jd, cdir, c["start"], c["end"], None,

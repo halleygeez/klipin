@@ -50,10 +50,27 @@ def smooth(x: np.ndarray, width: int) -> np.ndarray:
     return np.convolve(x, k, mode="same")
 
 
+def reaction_spike(loud: np.ndarray) -> np.ndarray:
+    """How much louder this second is than the calm before it (screams, laughs, crashes).
+
+    Viral clips usually have a build-up and then a sudden reaction, so a jump from
+    quiet to loud matters more than being loud all the time.
+    """
+    T = len(loud)
+    out = np.zeros(T, dtype=np.float32)
+    s2 = smooth(loud, 2)
+    for t in range(4, T):
+        before = loud[max(0, t - 15):t - 2]
+        if len(before):
+            out[t] = max(0.0, float(s2[t] - np.median(before)))
+    return robust_z(out)
+
+
 def base_score(cfg: dict, loud: np.ndarray, heat: np.ndarray) -> np.ndarray:
     h = cfg["highlight"]
     T = len(loud)
-    score = h["weight_loudness"] * robust_z(smooth(loud, 3))
+    score = (h["weight_loudness"] * robust_z(smooth(loud, 3))
+             + h.get("weight_reaction", 2.5) * reaction_spike(loud))
     if heat.any():
         hz = (heat - heat.mean()) / (heat.std() + 1e-6)
         score = score + h["weight_heatmap"] * np.clip(hz, 0, 4)[:T]
@@ -122,34 +139,22 @@ def _snap_end(segments: list[dict], t: float) -> float:
     return t
 
 
-def make_hook(segments: list[dict], start: float, end: float, keywords: list[str]) -> str:
-    """Pick the most 'reactive' sentence inside the clip as the on-screen hook."""
-    inside = [s for s in segments if s["start"] >= start and s["end"] <= end and s["text"]]
-    if not inside:
-        return ""
-    kws = [k.lower() for k in keywords]
-
-    def rate(s):
-        t = s["text"].lower()
-        return sum(t.count(k) for k in kws) * 2 + t.count("!") + t.count("?") + min(len(t.split()), 8) / 8
-
-    best = max(inside, key=rate)
-    words = best["text"].split()
-    return " ".join(words[:9]) + ("..." if len(words) > 9 else "")
-
-
-def choose_clips(cfg: dict, score: np.ndarray, segments: list[dict], duration: float) -> list[dict]:
+def choose_clips(cfg: dict, score: np.ndarray, segments: list[dict], duration: float,
+                 n: int | None = None) -> list[dict]:
+    """Clips are built around a peak moment: some build-up before it, and a short
+    tail after it so the reaction/payoff is fully shown, then the clip ends."""
     c = cfg["clip"]
-    n = int(cfg["general"]["clips_per_video"])
-    target, lo, hi = c["target_seconds"], c["min_seconds"], c["max_seconds"]
-    window = smooth(score, max(5, int(target / 3)))
+    n = n or int(cfg["general"]["clips_per_video"])
+    lo, hi = c["min_seconds"], c["max_seconds"]
+    lead, tail = c["lead_in_seconds"], c.get("tail_seconds", 6)
+    window = smooth(score, 3)
     peaks = pick_peaks(window, n * 3, min_gap=int(hi))
     clips: list[dict] = []
     for p in peaks:
-        start = max(0.0, p - c["lead_in_seconds"])
-        start = _snap_start(segments, start)
-        end = _snap_end(segments, min(duration, start + target))
-        end = min(end, start + hi, duration)
+        start = _snap_start(segments, max(0.0, p - lead))
+        end = _snap_end(segments, min(duration, p + tail))
+        if end - start > hi:
+            start = max(0.0, end - hi)
         if end - start < lo:
             end = min(duration, start + lo)
         if end - start < lo:
@@ -158,9 +163,8 @@ def choose_clips(cfg: dict, score: np.ndarray, segments: list[dict], duration: f
             continue
         a, b = int(start), int(np.ceil(end))
         clips.append({
-            "start": round(start, 2), "end": round(end, 2),
-            "score": round(float(window[a:b].mean()) if b > a else 0.0, 3),
-            "hook": make_hook(segments, start, end, cfg["highlight"]["keywords"]),
+            "start": round(start, 2), "end": round(end, 2), "peak": float(p),
+            "score": round(float(window[max(0, p - 2):p + 3].mean() + 0.3 * window[a:b].mean()), 3),
             "transcript": " ".join(s["text"] for s in segments
                                    if s["start"] >= start - 0.5 and s["end"] <= end + 0.5),
         })

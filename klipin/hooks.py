@@ -1,0 +1,107 @@
+"""Hook text (big text on top of the clip) and post title.
+
+Good clipper hooks are short headlines about the SITUATION, not a random sentence from
+the transcript. Examples from popular Shorts:
+  "WINDAH BASUDARA N NYA NABRAK", "CUMA ORANG BIKIN SANDWICH", "OLD BUT GOLD",
+  "TOP 5 MOMEN LUCU WINDAH KENA JUMPSCARE", "HAD NO IDEA WHO SHE WAS".
+
+If a local AI (Ollama, free) is running on this computer, it judges each candidate
+moment and writes the hook. Otherwise simple templates based on the transcript are used.
+"""
+from __future__ import annotations
+
+import json
+import re
+import urllib.request
+
+OLLAMA = "http://127.0.0.1:11434"
+
+LAUGH = ("wkwk", "haha", "hahaha", "ngakak", "kocak", "lucu", "lol")
+SHOCK = ("anjir", "anjay", "bjir", "astaga", "buset", "waduh", "kaget", "what", "no way", "oh my god",
+         "wtf", "holy", "anjing", "mampus", "aduh")
+ACTIONS = {
+    "nabrak": "NABRAK", "tabrak": "NABRAK", "mati": "MATI KONYOL", "jatuh": "JATUH", "kabur": "KABUR",
+    "polisi": "DIKEJAR POLISI", "dikejar": "DIKEJAR", "meledak": "MELEDAK", "ledak": "MELEDAK",
+    "nyasar": "NYASAR", "kalah": "KALAH", "menang": "MENANG", "dibunuh": "DIBUNUH", "ditembak": "DITEMBAK",
+    "jumpscare": "KENA JUMPSCARE", "hantu": "KETEMU HANTU", "crash": "CRASH", "dead": "MATI KONYOL",
+    "police": "DIKEJAR POLISI", "cops": "DIKEJAR POLISI",
+}
+
+
+def short_creator(uploader: str) -> str:
+    """'Windah Basudara' -> 'WINDAH'; channel names like 'Windah Clips' -> 'WINDAH'."""
+    words = [w for w in re.split(r"[\s_|-]+", uploader or "") if w]
+    return words[0].upper() if words else ""
+
+
+def template_hook(transcript: str, uploader: str) -> str:
+    t = transcript.lower()
+    who = short_creator(uploader) or "DIA"
+    for k, v in ACTIONS.items():
+        if re.search(r"\b" + re.escape(k), t):
+            return f"{who} {v}"
+    if any(k in t for k in LAUGH):
+        return f"{who} NGAKAK PARAH"
+    if any(re.search(r"\b" + re.escape(k) + r"\b", t) for k in SHOCK):
+        return f"{who} KAGET PARAH"
+    return f"{who} GAK NYANGKA INI"
+
+
+# ---------- optional local AI (Ollama) ----------
+
+def _post(path: str, payload: dict, timeout: float) -> dict:
+    req = urllib.request.Request(OLLAMA + path, data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def ollama_model(cfg: dict) -> str | None:
+    """Name of a usable local model, or None if Ollama is not running."""
+    try:
+        with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=2) as r:
+            models = [m["name"] for m in json.loads(r.read()).get("models", [])]
+    except Exception:  # noqa: BLE001
+        return None
+    want = cfg.get("ai", {}).get("model", "")
+    if want and any(m.startswith(want) for m in models):
+        return next(m for m in models if m.startswith(want))
+    for pref in ("qwen2.5", "qwen3", "llama3.2", "gemma"):
+        for m in models:
+            if m.startswith(pref):
+                return m
+    return models[0] if models else None
+
+
+PROMPT = """Kamu editor klip YouTube Shorts / TikTok Indonesia yang jago bikin video viral.
+Ini transkrip satu potongan stream/video dari kreator "{creator}" (judul video: "{title}").
+
+TRANSKRIP:
+{transcript}
+
+Tugas:
+1. Nilai seberapa berpotensi viral potongan ini (1-10). Viral = ada kejadian jelas
+   (kaget, lucu, gagal, menang, marah, momen absurd) dengan payoff. Obrolan biasa / tidak jelas = 1-3.
+2. Tulis HOOK: teks besar di atas video, HURUF BESAR, maksimal 6 kata, menjelaskan situasinya
+   seperti judul berita singkat. Contoh gaya: "WINDAH BASUDARA N NYA NABRAK", "CUMA ORANG BIKIN SANDWICH",
+   "OLD BUT GOLD", "WINDAH KENA JUMPSCARE". Jangan kutip kalimat transkrip mentah-mentah.
+3. Tulis TITLE untuk upload: maksimal 70 karakter, menarik, sebut nama kreator.
+
+Jawab HANYA JSON: {{"score": 7, "hook": "...", "title": "..."}}"""
+
+
+def ai_judge(cfg: dict, model: str, creator: str, title: str, transcript: str) -> dict | None:
+    if not transcript.strip():
+        return None
+    try:
+        res = _post("/api/generate", {
+            "model": model, "stream": False, "format": "json",
+            "prompt": PROMPT.format(creator=creator or "-", title=title or "-", transcript=transcript[:2500]),
+            "options": {"temperature": 0.6, "num_predict": 120},
+        }, timeout=180)
+        data = json.loads(res.get("response", "{}"))
+        hook = str(data.get("hook", "")).strip().upper()[:60]
+        return {"score": float(data.get("score", 5)), "hook": hook,
+                "title": str(data.get("title", "")).strip()[:90]}
+    except Exception:  # noqa: BLE001
+        return None
