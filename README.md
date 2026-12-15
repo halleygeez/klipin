@@ -92,6 +92,9 @@ bahasa (Indonesia/Inggris), durasi klip, platform, dan catatan aturan. Klik **Bi
 mengikuti durasi dan bahasa, lalu di **Siap Posting** hashtag wajib sudah terpasang dan aturan campaign tampil di samping klip.
 Autopilot ikut memantau channel kreator campaign. Video dari kreator tanpa campaign atau izin diberi peringatan karena rawan Content ID.
 
+## Pembuka 2 detik (cold open)
+Aturan "menangkan 5 detik pertama": tiap klip dibuka dengan kilasan 2 detik dari momen puncaknya, baru lanjut ke awal cerita. Matikan dengan `cold_open_seconds = 0` di bagian `[clip]` pada `config.toml`.
+
 ## Riset Viral
 Menu **Riset Viral**: isi kata kunci (mis. "Windah GTA 6" atau nama kreator campaign), klik **Riset sekarang**. Klipin mencari Shorts bulan ini yang paling cepat naik views-nya dan mempelajari panjang video, gaya hook/judul, dan hashtag. Gaya itu disimpan per campaign (atau umum) dan otomatis dipakai: panjang klip, contoh hook untuk AI lokal, dan hashtag tambahan. Jalan di komputer sendiri, gratis.
 

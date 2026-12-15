@@ -67,11 +67,34 @@ def _clip_source(cfg: dict, meta: dict, jd: Path, cdir: Path, start: float, end:
     return path, a
 
 
+def _cold_open(cfg: dict, start: float, end: float, peak: float | None) -> tuple[float, float] | None:
+    """Short flash of the best moment shown first, so the first seconds already grab attention."""
+    sec = float(cfg["clip"].get("cold_open_seconds", 0) or 0)
+    if sec <= 0 or peak is None or peak < 0:
+        return None
+    if peak - start < sec + 4:  # the moment is already right at the start
+        return None
+    if (end - start) + sec > cfg["clip"]["max_seconds"] + 0.5:
+        return None
+    a = max(start, peak - sec * 0.75)
+    return a, min(end, a + sec)
+
+
 def render_one(cfg: dict, src: Path, offset: float, segments: list[dict], cdir: Path, clip_id: int,
-               start: float, end: float, hook: str) -> Path:
+               start: float, end: float, hook: str, peak: float | None = None) -> Path:
     words = transcribe.words_in(segments, start, end)
     ass = build_ass(words, start, end, hook, cfg, cdir / "subs.ass")
     out = render.render_clip(src, start - offset, end - offset, ass, cdir / f"clip_{clip_id}.mp4", cfg)
+    co = _cold_open(cfg, start, end, peak)
+    if co:
+        a, b = co
+        tass = build_ass(transcribe.words_in(segments, a, b), a, b, hook, cfg, cdir / "teaser.ass")
+        teaser = render.render_clip(src, a - offset, b - offset, tass, cdir / "teaser.mp4", cfg)
+        body = out.with_name("body.mp4")
+        out.replace(body)
+        render.concat([teaser, body], out)
+        teaser.unlink(missing_ok=True)
+        body.unlink(missing_ok=True)
     render.thumbnail(out)
     return out
 
@@ -185,13 +208,13 @@ def process_job(job_id: int, log=print) -> None:
             label = f"Klip {i}/{len(chosen)}"
             clip_id = db.add_clip(job_id, start=c["start"], end=c["end"], score=c["score"],
                                   hook=c["hook"], title=c.get("title", ""), transcript=c["transcript"],
-                                  status="rendering")
+                                  peak=c.get("peak", -1), status="rendering")
             cdir = jd / "clips" / str(clip_id)
             cdir.mkdir(parents=True, exist_ok=True)
             src, off = _clip_source(cfg, meta, jd, cdir, c["start"], c["end"], None,
                                     lambda m: stage(f"{label}: {m}"))
             stage(f"{label}: render 9:16 + subtitle")
-            out = render_one(cfg, src, off, segments, cdir, clip_id, c["start"], c["end"], c["hook"])
+            out = render_one(cfg, src, off, segments, cdir, clip_id, c["start"], c["end"], c["hook"], c.get("peak"))
             db.update_clip(clip_id, path=str(out), src_path=str(src), src_offset=off, status="new")
         db.update_job(job_id, status="done", stage="Selesai")
     except proc.Cancelled:
@@ -221,7 +244,9 @@ def rerender(clip_id: int, start: float, end: float, hook: str) -> None:
     src, off = _clip_source(cfg, meta, jd, cdir, start, end, clip, lambda m: None)
     words = transcribe.words_in(segments, start, end)
     transcript = " ".join(w["word"].strip() for w in words)
-    out = render_one(cfg, src, off, segments, cdir, clip_id, start, end, hook)
+    peak = clip.get("peak")
+    peak = peak if peak is not None and start <= peak <= end else None
+    out = render_one(cfg, src, off, segments, cdir, clip_id, start, end, hook, peak)
     db.update_clip(clip_id, start=start, end=end, hook=hook, transcript=transcript,
                    path=str(out), src_path=str(src), src_offset=off, status="new")
 

@@ -27,6 +27,8 @@ DEFAULTS: dict = {
         "target_seconds": 28,
         "lead_in_seconds": 14,  # build-up before the peak moment
         "tail_seconds": 6,  # reaction/payoff after the peak, then the clip ends
+        # "win the first seconds": open with a short flash of the best moment, then the build-up
+        "cold_open_seconds": 2.0,  # 0 = off
     },
     "ai": {
         "enabled": True,  # use Ollama (free local AI) if it is running on this computer

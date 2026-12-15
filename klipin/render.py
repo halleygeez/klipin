@@ -70,3 +70,15 @@ def thumbnail(video: Path, at: float = 1.0) -> Path:
     run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at}", "-i", video.name,
          "-frames:v", "1", "-q:v", "4", "-vf", "scale=360:-2", jpg.name], cwd=video.parent)
     return jpg
+
+
+def concat(parts: list[Path], out: Path) -> Path:
+    """Join clips that were encoded with the same settings (no re-encode)."""
+    lst = out.with_suffix(".txt")
+    lst.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")
+    tmp = out.with_name("joined_" + out.name)
+    run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst.name, "-c", "copy",
+         "-movflags", "+faststart", tmp.name], cwd=out.parent)
+    tmp.replace(out)
+    lst.unlink(missing_ok=True)
+    return out
