@@ -33,6 +33,7 @@
     <label>Layout</label>
     <select name="layout">
       <option value="" {{ "selected" if not c.layout }}>Default (gameplay + blur)</option>
+      <option value="fit" {{ "selected" if c.layout == "fit" }}>Video utuh + bar hitam (gaya TikTok clipper)</option>
       <option value="blur" {{ "selected" if c.layout == "blur" }}>Gameplay + background blur</option>
       <option value="crop" {{ "selected" if c.layout == "crop" }}>Crop tengah (podcast / 1 orang)</option>
       <option value="split" {{ "selected" if c.layout == "split" }}>Facecam atas + gameplay bawah</option>

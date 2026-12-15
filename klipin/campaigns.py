@@ -174,7 +174,7 @@ def apply_to_cfg(cfg: dict, camp: dict) -> dict:
     if c["min_seconds"] > c["max_seconds"]:
         c["min_seconds"] = c["max_seconds"]
     c["target_seconds"] = min(max(c["target_seconds"], c["min_seconds"]), c["max_seconds"])
-    if camp.get("layout") in ("blur", "crop", "split"):
+    if camp.get("layout") in ("blur", "crop", "split", "fit"):
         cfg["render"]["layout"] = camp["layout"]
     if camp.get("language") in ("id", "en"):
         cfg["transcribe"]["language"] = camp["language"]

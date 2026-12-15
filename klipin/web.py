@@ -86,12 +86,20 @@ def index(request: Request):
     return templates.TemplateResponse(request, "index.html", {
         "jobs": jobs, "running": running, "cuda": has_cuda(), "cfg": load(),
         "ai_model": hooks.ollama_model(load()), "camps": campaigns.all(active_only=True),
+        "clip_style": db.get_setting("clip_style", "tiktok"),
     })
+
+
+@app.post("/style")
+def set_style(style: str = Form(...)):
+    if style in ("tiktok", "headline"):
+        db.set_setting("clip_style", style)
+    return RedirectResponse("/", status_code=303)
 
 
 def _new_job(source: str, clips: int, layout: str, campaign_id: int = 0, rng=None) -> int:
     opts = {"clips": clips}
-    if layout in ("blur", "crop", "split"):
+    if layout in ("blur", "crop", "split", "fit"):
         opts["layout"] = layout
     if rng:
         opts["range"] = list(rng)
@@ -209,13 +217,13 @@ def autopilot_page(request: Request):
 def autopilot_save(enabled: str = Form(""), interval_hours: float = Form(3), max_videos_per_day: int = Form(4),
                    clips_per_video: int = Form(3), max_age_days: float = Form(3), min_views: int = Form(5000),
                    min_minutes: float = Form(3), max_hours: float = Form(8), only_allowed: str = Form(""),
-                   layout: str = Form("blur"), watch: str = Form(""), allowed: str = Form("")):
+                   layout: str = Form(""), watch: str = Form(""), allowed: str = Form("")):
     s = autopilot.settings()
     was_on = s["enabled"]
     s.update(enabled=bool(enabled), interval_hours=max(0.5, interval_hours),
              max_videos_per_day=max(0, max_videos_per_day), clips_per_video=max(1, min(10, clips_per_video)),
              max_age_days=max_age_days, min_views=max(0, min_views), min_minutes=min_minutes, max_hours=max_hours,
-             only_allowed=bool(only_allowed), layout=layout if layout in ("blur", "crop", "split") else "blur",
+             only_allowed=bool(only_allowed), layout=layout if layout in ("blur", "crop", "split", "fit") else "", layout_v2=True,
              watch=_lines(watch), allowed=_lines(allowed))
     if s["enabled"] and not was_on:
         s["last_run"] = 0  # run right away when switched on
@@ -338,6 +346,7 @@ def posting_page(request: Request, show: str = "todo"):
                 "JOIN jobs j ON j.id=c.job_id WHERE c.status IN ('new','approved') AND c.path!='' "
                 "ORDER BY c.status='approved' DESC, c.created DESC LIMIT 80")
     items, camp_cache = [], {}
+    short = db.get_setting("clip_style", "tiktok") == "tiktok"
     for r in rows:
         cid = r.get("campaign_id") or 0
         if cid and cid not in camp_cache:
@@ -349,7 +358,7 @@ def posting_page(request: Request, show: str = "todo"):
             continue
         job = {"title": r["job_title"], "uploader": r["uploader"], "source": r["source"]}
         style = research.get_profile(cid or None)
-        items.append({"c": r, "done": done, "t": posting.texts(r, job, camp, style), "camp": camp, "plats": plats})
+        items.append({"c": r, "done": done, "t": posting.texts(r, job, camp, style, short), "camp": camp, "plats": plats})
     return templates.TemplateResponse(request, "posting.html", {
         "items": items, "platforms": posting.PLATFORMS, "pages": posting.UPLOAD_PAGES, "show": show})
 

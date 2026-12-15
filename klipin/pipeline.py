@@ -11,7 +11,7 @@ import numpy as np
 
 from . import campaigns, db, research, highlights, hooks, proc, render, source, transcribe
 from .captions import build_ass
-from .config import load, match_campaign
+from .config import apply_style, load, match_campaign
 
 SECTION_PAD = 15.0  # seconds of extra video kept around each clip so small edits need no re-download
 
@@ -22,6 +22,7 @@ def job_dir(cfg: dict, job_id: int) -> Path:
 
 def _apply_options(cfg: dict, job: dict) -> dict:
     opts = json.loads(job["options"] or "{}")
+    apply_style(cfg, opts.get("style") or db.get_setting("clip_style", "tiktok"))
     camp = campaigns.get(int(job.get("campaign_id") or 0)) if job.get("campaign_id") else None
     if camp:
         campaigns.apply_to_cfg(cfg, camp)
@@ -32,6 +33,11 @@ def _apply_options(cfg: dict, job: dict) -> dict:
     if opts.get("layout"):
         cfg["render"]["layout"] = opts["layout"]  # the user's own choice wins
     return cfg
+
+
+def _set_credit(cfg: dict, meta: dict) -> None:
+    if cfg["captions"].get("credit") and meta.get("uploader"):
+        cfg["captions"]["credit_text"] = "@" + meta["uploader"]
 
 
 def _limit_to_range(score: np.ndarray, rng) -> np.ndarray:
@@ -164,6 +170,7 @@ def process_job(job_id: int, log=print) -> None:
                 name = allowed_name(meta["uploader"], meta["channel_url"])
                 camp_name = f"Diizinkan: {name}" if name else ""
         long_mode = _is_long(cfg, meta)
+        _set_credit(cfg, meta)
         db.update_job(job_id, title=meta["title"], uploader=meta["uploader"], duration=meta["duration"],
                       mode="sections" if long_mode else "full", campaign=camp_name)
 
@@ -235,6 +242,7 @@ def rerender(clip_id: int, start: float, end: float, hook: str) -> None:
     cfg = _apply_options(load(), job)
     jd = job_dir(cfg, job["id"])
     meta = json.loads((jd / "meta.json").read_text(encoding="utf-8"))
+    _set_credit(cfg, meta)
     start, end = max(0.0, start), min(end, meta["duration"] or end)
     wav = jd / "audio.wav"
     # make sure the new range has a transcript (already-transcribed ranges are reused)

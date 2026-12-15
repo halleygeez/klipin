@@ -81,6 +81,31 @@ DEFAULTS: dict = {
 }
 
 
+# Clip styles the user can pick on the dashboard.
+#  tiktok:   like popular Indonesian TikTok clippers (e.g. Bigmo clips): the whole video full width
+#            with black bars, 1-3 big words in the middle with the spoken word in pink,
+#            a small hook line above the video, @creator credit below it, short clips (8-30 s).
+#  headline: big hook box on top, blurred background, longer clips (YouTube Shorts style).
+STYLES = {
+    "tiktok": {
+        "clip": {"min_seconds": 8, "max_seconds": 30, "target_seconds": 15, "lead_in_seconds": 8,
+                 "tail_seconds": 3, "cold_open_seconds": 0},
+        "render": {"layout": "fit"},
+        "captions": {"size": 96, "words_per_line": 2, "highlight_color": "#FF3FA4", "outline": 6,
+                     "margin_bottom": 690, "hook_style": "small", "hook_small_size": 46,
+                     "hook_small_margin": 1290, "credit": True, "credit_margin": 1285},
+    },
+    "headline": {},
+}
+
+
+def apply_style(cfg: dict, name: str) -> dict:
+    for sec, vals in STYLES.get(name, {}).items():
+        cfg[sec].update(vals)
+    cfg["style_name"] = name
+    return cfg
+
+
 def _merge(base: dict, override: dict) -> dict:
     out = deepcopy(base)
     for k, v in override.items():

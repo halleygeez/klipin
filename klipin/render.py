@@ -20,6 +20,10 @@ def _video_filter(cfg: dict) -> str:
     if layout == "crop":
         x = float(r["crop_x"])
         return (f"[0:v]scale=-2:1920,crop=1080:1920:(iw-1080)*{x}:0,setsar=1[base]")
+    if layout == "fit":
+        # whole video, full width, black bars above and below (TikTok clipper style)
+        return ("[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,"
+                "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black,setsar=1[base]")
     if layout == "split":
         fx, fy, fw, fh = r["facecam"]
         return (

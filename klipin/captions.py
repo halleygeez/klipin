@@ -72,6 +72,8 @@ ScaledBorderAndShadow: yes
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,{c['font']},{c['size']},{white},{white},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,{c['outline']},3,2,60,60,{c['margin_bottom']},1
 Style: Hook,{c['font']},{c['hook_font_size']},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,80,80,210,1
+Style: HookSmall,{c['font']},{c.get('hook_small_size', 46)},{white},{white},&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,0,2,70,70,{c.get('hook_small_margin', 1290)},1
+Style: Credit,{c['font']},30,&H00E0E0E0,&H00E0E0E0,&H00000000,&H00000000,-1,0,0,0,100,100,1,0,1,2,0,8,60,60,{c.get('credit_margin', 1285)},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -84,7 +86,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         words_h = text.split()
         if len(words_h) > c.get("hook_max_words", 6):
             text = " ".join(words_h[:c.get("hook_max_words", 6)])
-        lines.append(f"Dialogue: 1,{_ts(0)},{_ts(hook_end)},Hook,,0,0,0,,{_esc(text)}")
+        if c.get("hook_style") == "small":
+            # TikTok clipper style: small one-line text in the black bar above the video
+            lines.append(f"Dialogue: 1,{_ts(0)},{_ts(hook_end)},HookSmall,,0,0,0,,{_esc(text)}")
+        else:
+            lines.append(f"Dialogue: 1,{_ts(0)},{_ts(hook_end)},Hook,,0,0,0,,{_esc(text)}")
+    if c.get("credit_text"):
+        lines.append(f"Dialogue: 1,{_ts(0)},{_ts(dur)},Credit,,0,0,0,,{_esc(c['credit_text'])}")
 
     words = clean_words(words, c.get("min_word_confidence", 0.35))
     rel = [{"start": w["start"] - clip_start, "end": w["end"] - clip_start,

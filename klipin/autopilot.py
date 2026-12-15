@@ -24,7 +24,7 @@ DEFAULTS = {
     "min_minutes": 3,
     "max_hours": 8,
     "only_allowed": False,
-    "layout": "blur",
+    "layout": "",  # "" = follow the clip style chosen on the dashboard
     "watch": ["GTA 6 funny moments"],
     "allowed": [],
     "last_run": 0,
@@ -35,6 +35,8 @@ DEFAULTS = {
 def settings() -> dict:
     s = dict(DEFAULTS)
     s.update(db.get_setting("autopilot", {}) or {})
+    if not s.get("layout_v2"):  # v0.8: layout now follows the clip style unless chosen again
+        s["layout"], s["layout_v2"] = "", True
     return s
 
 
@@ -176,7 +178,7 @@ def run_once(log=print) -> str:
         if queued < budget:
             camp = campaigns.match(r["channel"], r["channel_url"], r["url"])
             opts = {"clips": s["clips_per_video"], "auto": True}
-            if not (camp and camp["layout"]):
+            if s["layout"] and not (camp and camp["layout"]):
                 opts["layout"] = s["layout"]
             job_id = db.add_job(r["url"], opts)
             if camp:

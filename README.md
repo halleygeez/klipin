@@ -92,6 +92,11 @@ bahasa (Indonesia/Inggris), durasi klip, platform, dan catatan aturan. Klik **Bi
 mengikuti durasi dan bahasa, lalu di **Siap Posting** hashtag wajib sudah terpasang dan aturan campaign tampil di samping klip.
 Autopilot ikut memantau channel kreator campaign. Video dari kreator tanpa campaign atau izin diberi peringatan karena rawan Content ID.
 
+## Gaya klip
+Di halaman utama ada pilihan **Gaya klip**:
+- **TikTok clipper** (default): seperti klip Bigmo di TikTok. Video utuh selebar layar dengan bar hitam, teks besar 1-2 kata di tengah (kata yang diucapkan jadi pink), hook kecil di atas video, `@kreator` di bawah video, durasi 8-30 detik, caption pendek dengan emoji.
+- **Shorts headline**: kotak hook besar di atas, background blur, 15-45 detik.
+
 ## Pembuka 2 detik (cold open)
 Aturan "menangkan 5 detik pertama": tiap klip dibuka dengan kilasan 2 detik dari momen puncaknya, baru lanjut ke awal cerita. Matikan dengan `cold_open_seconds = 0` di bagian `[clip]` pada `config.toml`.
 

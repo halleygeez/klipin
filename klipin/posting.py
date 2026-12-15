@@ -48,7 +48,8 @@ def make_title(clip: dict, job: dict) -> str:
     return base[:90]
 
 
-def texts(clip: dict, job: dict, camp: dict | None = None, style: dict | None = None) -> dict:
+def texts(clip: dict, job: dict, camp: dict | None = None, style: dict | None = None,
+          short: bool = False) -> dict:
     title = make_title(clip, job)
     en = bool(camp and camp.get("language") == "en")
     if en and title.endswith(f"- Momen {job.get('uploader', '')}"):
@@ -68,6 +69,11 @@ def texts(clip: dict, job: dict, camp: dict | None = None, style: dict | None = 
                 yt_title = f"{title} {tags}"[:100]
             out[p] = {"title": yt_title,
                       "caption": "\n".join(x for x in (title, extra, credit, job.get("source", ""), tags) if x)}
+        elif short:
+            # TikTok clipper style: one short line + emoji, @creator and hashtags
+            who = "@" + re.sub(r"\s+", "", job["uploader"]).lower() if job.get("uploader") else ""
+            line = " ".join(x for x in (f"{clip.get('hook') or title} 😭".capitalize(), who) if x)
+            out[p] = {"title": "", "caption": "\n".join(x for x in (line, extra, tags) if x)}
         else:
             out[p] = {"title": "", "caption": "\n\n".join(x for x in (title, extra, credit, tags) if x)}
     return out

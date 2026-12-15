@@ -12,11 +12,19 @@
     </select>
     <select name="layout">
       <option value="">Layout otomatis</option>
+      <option value="fit">Video utuh + bar hitam (gaya TikTok clipper)</option>
       <option value="blur">Gameplay + background blur</option>
       <option value="crop">Crop tengah (podcast / 1 orang)</option>
       <option value="split">Facecam atas + gameplay bawah</option>
     </select>
     <button>Proses</button>
+  </form>
+  <form method="post" action="/style" class="row" style="margin-top:12px">
+    <label class="muted">Gaya klip</label>
+    <select name="style" onchange="this.form.submit()">
+      <option value="tiktok" {{ "selected" if clip_style == "tiktok" }}>TikTok clipper: video utuh, teks besar 1-2 kata, hook kecil di atas, @kreator (8-30 detik)</option>
+      <option value="headline" {{ "selected" if clip_style == "headline" }}>Shorts headline: kotak hook besar, background blur (15-45 detik)</option>
+    </select>
   </form>
   <p class="muted" style="margin-bottom:0">
     Whisper jalan di: <b>{{ "GPU NVIDIA" if cuda else "CPU (lebih lambat, model kecil)" }}</b>.

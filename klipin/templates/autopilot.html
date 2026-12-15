@@ -41,6 +41,8 @@
     <label class="muted">Min views <input name="min_views" type="number" value="{{ s.min_views }}" style="width:100px"></label>
     <label class="muted">Durasi <input name="min_minutes" type="number" step="1" value="{{ s.min_minutes }}" style="width:60px"> menit sampai <input name="max_hours" type="number" step="0.5" value="{{ s.max_hours }}" style="width:60px"> jam</label>
     <select name="layout">
+      <option value="" {{ "selected" if not s.layout }}>Ikuti gaya klip di halaman utama</option>
+      <option value="fit" {{ "selected" if s.layout == "fit" }}>Video utuh + bar hitam (gaya TikTok clipper)</option>
       <option value="blur" {{ "selected" if s.layout == "blur" }}>Gameplay + background blur</option>
       <option value="crop" {{ "selected" if s.layout == "crop" }}>Crop tengah (podcast)</option>
       <option value="split" {{ "selected" if s.layout == "split" }}>Facecam atas + gameplay bawah</option>
